@@ -2,45 +2,110 @@ import asyncio
 import logging
 import sys
 from aiogram import Bot, Dispatcher, types
-from aiogram.filters import CommandStart, Command
+from aiogram.filters import CommandStart, Command, StateFilter
 from aiogram.enums import ParseMode
 from aiogram.client.default import DefaultBotProperties
-
-# Импортируем токен из config.py
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.storage.memory import MemoryStorage
+from database import DataBase
 from config import BOT_TOKEN
+from forms import SetLoveForm
 
 # Настраиваем логирование
 logging.basicConfig(level=logging.INFO, stream=sys.stdout)
 
-# Создаем диспетчер
+storage = MemoryStorage()
 dp = Dispatcher()
+
+# Инициализируем базу данных
+db = DataBase("db.sqlite")
 
 # ----- Хэндлеры (обработчики команд) -----
 
 
 @dp.message(CommandStart())
-async def cmd_start(message: types.Message):
+async def cmd_start(message: types.Message, state: FSMContext):
     """Обработчик команды /start"""
-    user_name = message.from_user.first_name
+
+    user_id = message.from_user.id
+    username = message.from_user.username
+    db.add_user(user_id, username)
+
+    name = message.from_user.first_name
     start_text = (
-        f"Привет, <b>{user_name}</b>!\n"
+        f"Привет, <b>{name}</b>!\n"
         "Этот бот сможет дать тебе ответ на вечный вопрос: \"Любит или не любит\"\n"
-        "Напиши /set_love &lt;имя_пользователя&gt;, чтобы зафиксировать нравящегося тебе человека\n"
+        "Напиши /set_love, чтобы зафиксировать нравящегося тебе человека\n"
         "<b>ВНИМАНИЕ!!!</b> Менять этого человека можно только раз в месяц"
     )
     await message.answer(start_text)
 
 
 @dp.message(Command("help"))
-async def cmd_help(message: types.Message):
+async def cmd_help(message: types.Message, state: FSMContext):
     """Обработчик команды /help"""
+
     help_text = (
         "Доступные команды:\n"
         "/start - начать работу\n"
         "/help - эта справка\n"
-        "/set_love &lt;имя_пользователя&gt; - зафиксировать нравящегося человека"
+        "/set_love; - зафиксировать нравящегося человека"
     )
     await message.answer(help_text)
+
+
+@dp.message(Command("set_love"))
+async def cmd_set_love(message: types.Message, state: FSMContext):
+    """Обработчик команды /set_love\n
+       Начинает цепочку действий"""
+
+    await state.set_state(SetLoveForm().waiting_for_username)
+    await message.answer("Отлично! Напиши имя пользователя, который тебе нравится (например, @username)")
+
+
+@dp.message(StateFilter(SetLoveForm.waiting_for_username))
+async def process_set_love_usernames(message: types.Message, state: FSMContext):
+    """Обработчик username в цепочке set_love"""
+
+    username = message.text.strip()
+
+    if "отмена" in username.lower() or "cancel" in username.lower():
+        await state.clear()
+        await message("Заполнение отменено")
+        return
+    if not username.startswith("@"):
+        await message.answer("Имя пользователя должно начинаться с @. Напиши имя пользователя заново")
+        return
+    if len(username) < 5:
+        await message.answer("Имя пользователя не может быть таким маленьким. Напиши имя пользователя заново")
+        return
+
+    await state.update_data(love_usernames=username[1:])
+
+    await state.set_state(SetLoveForm.waiting_for_confirm)
+    await message.answer("Ты уверен, что хочешь зафиксировать свой выбор? Помни, что изменить его можно будет только через месяц")
+
+
+@dp.message(StateFilter(SetLoveForm.waiting_for_confirm))
+async def process_set_love_confirm(message: types.Message, state: FSMContext):
+    """Обработка подтверждения в цепочке set_love"""
+
+    text = message.text.strip()
+    if "нет" in text.lower() or "отмена" in text.lower():
+        await state.clear()
+        await message.answer("Заполнение отменено")
+        return
+    if "да" not in text.lower():
+        await message.answer("Пожалуйста, введи только да или нет")
+        return
+
+    user_id = message.from_user.id
+    data = await state.get_data()
+    love_usernames = data["love_usernames"]
+    db.set_love(user_id, love_usernames)
+
+    await state.clear()
+    await message.answer("Твой выбор сохранен")
 
 
 @dp.message()
