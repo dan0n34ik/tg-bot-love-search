@@ -1,22 +1,11 @@
 import sqlite3
-from typing import List, Any
+from typing import List, Any, Dict
 
 
 class DataBase:
     def __init__(self, filename: str):
         self.filename = filename
         self.init_db()
-    
-    def init_db(self) -> None:
-        con = sqlite3.connect(self.filename)
-        cur = con.cursor()
-        cur.execute("""CREATE TABLE IF NOT EXISTS users (
-                            id INTEGER PRIMARY KEY,
-                            username VARCHAR(64) UNIQUE NOT NULL,
-                            love_usernames VARCHAR(512)
-                       )""")
-        con.commit()
-        con.close()
     
     def execute(self, sql: str, parameters: sqlite3._Parameters = ()) -> List[Any]:
         con = sqlite3.connect(self.filename)
@@ -26,14 +15,60 @@ class DataBase:
         con.close()
         return res
 
-    def add_user(self, user_id: int, username: str):
+    def init_db(self) -> None:
+        self.execute("""CREATE TABLE IF NOT EXISTS users (
+                            id INTEGER PRIMARY KEY,
+                            username VARCHAR(64) UNIQUE NOT NULL,
+                            love_usernames VARCHAR(512)
+                       )""")
+
+    def add_user(self, user_id: int, username: str) -> None:
         self.execute("""INSERT OR REPLACE INTO users (id, username)
                         VALUES (?, ?)""", (user_id, username))
     
-    def set_love(self, user_id: int, love_usernames: str):
+    def set_love(self, user_id: int, love_usernames: str) -> None:
         self.execute("""UPDATE users
                         SET love_usernames = ?
                         WHERE id = ?""", (love_usernames, user_id))
+    
+    def check_love(self, user_id: int) -> Dict[str, bool | None]:
+        """Возвращает словарь, в котором ключи - love_usernames, значения - есть ли ответная любовь
+           None - пользователя нет в базе данных или его поле love_usernames пустое, False - нет ответной любви, True - есть"""
+
+        users = self.execute("""SELECT * FROM users
+                               WHERE id = ?""", (user_id,))
+        result = {}
+        if users:
+            user = users[0]
+            username = user[1]
+            love_usernames = user[2].split(";")
+
+            for love_username in love_usernames:
+                love_user = self.execute("""SELECT * FROM users
+                                            WHERE username = ?""", (love_username,))
+                if not love_user or not love_user[2]:
+                    result[love_username] = None
+                elif username in love_user[2].split(";"):
+                    result[love_username] = True
+                else:
+                    result[love_username] = False
+        return result
+
+    def get_user_id_by_username(self, username: str) -> int | None:
+        users = self.execute("""SELECT id FROM users
+                               WHERE username = ?""", (username,))
+        if not users:
+            return
+        else:
+            return users[0][0]
+    
+    def get_username_by_user_id(self, user_id: int) -> str | None:
+        users = self.execute("""SELECT username FROM users
+                               WHERE id = ?""", (user_id,))
+        if not users:
+            return
+        else:
+            return users[0][0]
 
 
 if __name__ == "__main__":

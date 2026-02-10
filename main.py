@@ -107,10 +107,28 @@ async def process_set_love_confirm(message: types.Message, state: FSMContext):
     await state.clear()
     await message.answer("Твой выбор сохранен")
 
+    for love_username, love_state in db.check_love(user_id).items():
+        if love_state is None:
+            await message.answer(f"Пользователь @{love_username} еще не пользуется ботом или не выбрал нравящегося человека. Посоветуй ему бота и сможешь узнать о взаимности своих чувств")
+        elif love_state == False:
+            await message.answer(f"К сожалению, твои чувства к @{love_username} не взаимны")
+        else:
+            await message.answer(f"Похдравляю! Твои чувства к @{love_username} взаимны")
+            await send_message(f"Поздравляю! Твои чувства к @{db.get_username_by_user_id(user_id)} оказались взаимны")
+
+
+async def send_message(username: str, text: str):
+    user_id = db.get_user_id_by_username(username)
+    try:
+        await bot.send_message(user_id, text)
+    except Exception as err:
+        logging.error(f"Failed to send to {user_id}: {err}")
+
 
 @dp.message()
 async def handle_other_messages(message: types.Message):
     """Обработчик для любых других текстовых сообщений."""
+
     # Простой пример обработки
     if "привет" in message.text.lower():
         await message.answer("И тебе привет! 😊")
@@ -118,11 +136,10 @@ async def handle_other_messages(message: types.Message):
 
 # ----- Основная функция запуска -----
 async def main():
-    # Создаем объект бота с настройками по умолчанию
-    bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     # Запускаем опрос серверов Telegram (polling)
     await dp.start_polling(bot)
 
 
 if __name__ == "__main__":
+    bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     asyncio.run(main())
