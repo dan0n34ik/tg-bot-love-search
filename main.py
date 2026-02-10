@@ -10,6 +10,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from database import DataBase
 from config import BOT_TOKEN
 from forms import SetLoveForm
+from checkers import *
 
 # Настраиваем логирование
 logging.basicConfig(level=logging.INFO, stream=sys.stdout)
@@ -24,7 +25,7 @@ db = DataBase("db.sqlite")
 
 
 @dp.message(CommandStart())
-async def cmd_start(message: types.Message, state: FSMContext):
+async def cmd_start(message: types.Message):
     """Обработчик команды /start"""
 
     user_id = message.from_user.id
@@ -42,14 +43,14 @@ async def cmd_start(message: types.Message, state: FSMContext):
 
 
 @dp.message(Command("help"))
-async def cmd_help(message: types.Message, state: FSMContext):
+async def cmd_help(message: types.Message):
     """Обработчик команды /help"""
 
     help_text = (
         "Доступные команды:\n"
         "/start - начать работу\n"
         "/help - эта справка\n"
-        "/set_love; - зафиксировать нравящегося человека"
+        "/set_love - зафиксировать нравящегося человека"
     )
     await message.answer(help_text)
 
@@ -67,17 +68,10 @@ async def cmd_set_love(message: types.Message, state: FSMContext):
 async def process_set_love_usernames(message: types.Message, state: FSMContext):
     """Обработчик username в цепочке set_love"""
 
-    username = message.text.strip()
-
-    if "отмена" in username.lower() or "cancel" in username.lower():
-        await state.clear()
-        await message("Заполнение отменено")
-        return
-    if not username.startswith("@"):
-        await message.answer("Имя пользователя должно начинаться с @. Напиши имя пользователя заново")
-        return
-    if len(username) < 5:
-        await message.answer("Имя пользователя не может быть таким маленьким. Напиши имя пользователя заново")
+    username = message.text
+    err_message = check_set_love_username(username, state)
+    if err_message is not None:
+        await message.answer(err_message)
         return
 
     await state.update_data(love_usernames=username[1:])
@@ -90,13 +84,10 @@ async def process_set_love_usernames(message: types.Message, state: FSMContext):
 async def process_set_love_confirm(message: types.Message, state: FSMContext):
     """Обработка подтверждения в цепочке set_love"""
 
-    text = message.text.strip()
-    if "нет" in text.lower() or "отмена" in text.lower():
-        await state.clear()
-        await message.answer("Заполнение отменено")
-        return
-    if "да" not in text.lower():
-        await message.answer("Пожалуйста, введи только да или нет")
+    text = message.text
+    err_message = check_confirmation(text, state)
+    if err_message is not None:
+        await message.answer(err_message)
         return
 
     user_id = message.from_user.id
