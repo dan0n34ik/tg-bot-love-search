@@ -1,4 +1,5 @@
 import sqlite3
+import datetime as dt
 from typing import List, Any, Dict
 
 
@@ -18,8 +19,9 @@ class DataBase:
     def init_db(self) -> None:
         self.execute("""CREATE TABLE IF NOT EXISTS users (
                             id INTEGER PRIMARY KEY,
-                            username VARCHAR(64) UNIQUE NOT NULL,
-                            love_usernames VARCHAR(512)
+                            username TEXT UNIQUE NOT NULL,
+                            love_usernames TEXT,
+                            last_set_love DATETIME
                        )""")
 
     def add_user(self, user_id: int, username: str) -> None:
@@ -28,8 +30,19 @@ class DataBase:
     
     def set_love(self, user_id: int, love_usernames: str) -> None:
         self.execute("""UPDATE users
-                        SET love_usernames = ?
+                        SET love_usernames = ?, last_set_love = CURRENT_TIMESTAMP
                         WHERE id = ?""", (love_usernames, user_id))
+    
+    def check_last_set_love(self, user_id: int) -> bool | None:
+        spam = self.execute("""SELECT last_set_love FROM users
+                               WHERE id = ?""", (user_id,))
+        if not spam:
+            return
+        last_set_love = spam[0][0]
+        if last_set_love is None:
+            return True
+        last_set_love = dt.datetime.fromisoformat(last_set_love)
+        return (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - last_set_love).days >= 30
     
     def check_love(self, user_id: int) -> Dict[str, bool | None]:
         """Возвращает словарь, в котором ключи - love_usernames, значения - есть ли ответная любовь

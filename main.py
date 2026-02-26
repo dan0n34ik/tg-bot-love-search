@@ -60,8 +60,11 @@ async def cmd_set_love(message: types.Message, state: FSMContext):
     """Обработчик команды /set_love\n
        Начинает цепочку действий"""
 
-    await state.set_state(SetLoveForm().waiting_for_username)
-    await message.answer("Отлично! Напиши имя пользователя, который тебе нравится (например, @username)")
+    if db.check_last_set_love(message.from_user.id):
+        await state.set_state(SetLoveForm().waiting_for_username)
+        await message.answer("Отлично! Напиши имя пользователя, который тебе нравится (например, @username)")
+    else:
+        await message.answer("Еще не прошел месяц с твоей прошлой попытки, нужно подождать")
 
 
 @dp.message(StateFilter(SetLoveForm.waiting_for_username))
@@ -69,7 +72,7 @@ async def process_set_love_usernames(message: types.Message, state: FSMContext):
     """Обработчик username в цепочке set_love"""
 
     username = message.text
-    err_message = check_set_love_username(username, state)
+    err_message = await check_set_love_username(username, state)
     if err_message is not None:
         await message.answer(err_message)
         return
@@ -85,7 +88,7 @@ async def process_set_love_confirm(message: types.Message, state: FSMContext):
     """Обработка подтверждения в цепочке set_love"""
 
     text = message.text
-    err_message = check_confirmation(text, state)
+    err_message = await check_confirmation(text, state)
     if err_message is not None:
         await message.answer(err_message)
         return
@@ -104,7 +107,7 @@ async def process_set_love_confirm(message: types.Message, state: FSMContext):
         elif love_state == False:
             await message.answer(f"К сожалению, твои чувства к @{love_username} не взаимны")
         else:
-            await message.answer(f"Похдравляю! Твои чувства к @{love_username} взаимны")
+            await message.answer(f"Поздравляю! Твои чувства к @{love_username} взаимны")
             await send_message(f"Поздравляю! Твои чувства к @{db.get_username_by_user_id(user_id)} оказались взаимны")
 
 
