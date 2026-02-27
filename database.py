@@ -33,16 +33,21 @@ class DataBase:
                         SET love_usernames = ?, last_set_love = CURRENT_TIMESTAMP
                         WHERE id = ?""", (love_usernames, user_id))
     
-    def check_last_set_love(self, user_id: int) -> bool | None:
+    def del_love(self, user_id: int) -> None:
+        self.execute("""UPDATE users
+                        SET love_usernames = ''
+                        WHERE id = ?""", (user_id,))
+    
+    def get_last_set_love(self, user_id: int) -> dt.timedelta | None:
         spam = self.execute("""SELECT last_set_love FROM users
                                WHERE id = ?""", (user_id,))
         if not spam:
             return
         last_set_love = spam[0][0]
         if last_set_love is None:
-            return True
+            return
         last_set_love = dt.datetime.fromisoformat(last_set_love)
-        return (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - last_set_love).days >= 30
+        return (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - last_set_love)
     
     def check_love(self, user_id: int) -> Dict[str, bool | None]:
         """Возвращает словарь, в котором ключи - love_usernames, значения - есть ли ответная любовь

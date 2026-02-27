@@ -1,0 +1,2 @@
+SET_LOVE_TD = 30
+DEL_LOVE_TD = 0

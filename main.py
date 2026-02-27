@@ -9,8 +9,9 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.memory import MemoryStorage
 from database import DataBase
 from config import BOT_TOKEN
-from forms import SetLoveForm
+from forms import *
 from checkers import *
+from settings import *
 
 # Настраиваем логирование
 logging.basicConfig(level=logging.INFO, stream=sys.stdout)
@@ -60,11 +61,12 @@ async def cmd_set_love(message: types.Message, state: FSMContext):
     """Обработчик команды /set_love\n
        Начинает цепочку действий"""
 
-    if db.check_last_set_love(message.from_user.id):
+    td = db.get_last_set_love(message.from_user.id)
+    if td is None or td.days >= SET_LOVE_TD:
         await state.set_state(SetLoveForm().waiting_for_username)
         await message.answer("Отлично! Напиши имя пользователя, который тебе нравится (например, @username)")
     else:
-        await message.answer("Еще не прошел месяц с твоей прошлой попытки, нужно подождать")
+        await message.answer(f"Еще не прошел месяц с твоей прошлой попытки, нужно подождать еще {SET_LOVE_TD - td.days}")
 
 
 @dp.message(StateFilter(SetLoveForm.waiting_for_username))
@@ -110,6 +112,38 @@ async def process_set_love_confirm(message: types.Message, state: FSMContext):
         else:
             await message.answer(f"Поздравляю! Твои чувства к @{love_username} взаимны")
             await send_message(love_username, f"Поздравляю! Твои чувства к @{username} оказались взаимны")
+
+
+@dp.message(Command("del_love"))
+async def cmd_del_love(message: types.Message, state: FSMContext):
+    """Обработчик команды /del_love\n
+       Начинает цепочку действий"""
+
+    td = db.get_last_set_love(message.from_user.id)
+    if td is None:
+        await message.answer("Ты еще не говорил, кто тебе нравится")
+    elif td.days >= DEL_LOVE_TD:
+        await state.set_state(DelLoveForm().waiting_for_confirm)
+        await message.answer("Ты уверен, что хочешь удалить данные о твоих чувтсвах? Помни, что измениить свой выбор можно будет только спустя месяц с прошлого раза")
+    else:
+        await message.answer(f"Еще не прошло 2 недели с твоей прошлой попытки, нужно подождать еще {DEL_LOVE_TD - td.days} дней")
+
+
+@dp.message(StateFilter(DelLoveForm.waiting_for_confirm))
+async def process_del_love_confirm(message: types.Message, state: FSMContext):
+    """Обработка подтверждения в цепочке del_love"""
+
+    text = message.text
+    err_message = await check_confirmation(text, state)
+    if err_message is not None:
+        await message.answer(err_message)
+        return
+
+    user_id = message.from_user.id
+    db.del_love(user_id)
+
+    await state.clear()
+    await message.answer("Данные о твоих чувствах удалены")
 
 
 async def send_message(username: str, text: str):
