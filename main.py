@@ -94,6 +94,7 @@ async def process_set_love_confirm(message: types.Message, state: FSMContext):
         return
 
     user_id = message.from_user.id
+    username = message.from_user.username
     data = await state.get_data()
     love_usernames = data["love_usernames"]
     db.set_love(user_id, love_usernames)
@@ -108,7 +109,7 @@ async def process_set_love_confirm(message: types.Message, state: FSMContext):
             await message.answer(f"К сожалению, твои чувства к @{love_username} не взаимны")
         else:
             await message.answer(f"Поздравляю! Твои чувства к @{love_username} взаимны")
-            await send_message(f"Поздравляю! Твои чувства к @{db.get_username_by_user_id(user_id)} оказались взаимны")
+            await send_message(love_username, f"Поздравляю! Твои чувства к @{username} оказались взаимны")
 
 
 async def send_message(username: str, text: str):
@@ -116,7 +117,7 @@ async def send_message(username: str, text: str):
     try:
         await bot.send_message(user_id, text)
     except Exception as err:
-        logging.error(f"Failed to send to {user_id}: {err}")
+        logging.error(f"Failed to send to {username}({user_id}): {err}")
 
 
 @dp.message()
