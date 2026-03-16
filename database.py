@@ -64,9 +64,9 @@ class DataBase:
             for love_username in love_usernames:
                 love_user = self.execute("""SELECT * FROM users
                                             WHERE username = ?""", (love_username,))
-                if not love_user or not love_user[2]:
+                if not love_user or not love_user[0][2]:
                     result[love_username] = None
-                elif username in love_user[2].split(";"):
+                elif username in love_user[0][2].split(";"):
                     result[love_username] = True
                 else:
                     result[love_username] = False

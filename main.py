@@ -66,7 +66,7 @@ async def cmd_set_love(message: types.Message, state: FSMContext):
         await state.set_state(SetLoveForm().waiting_for_username)
         await message.answer("Отлично! Напиши имя пользователя, который тебе нравится (например, @username)")
     else:
-        await message.answer(f"Еще не прошел месяц с твоей прошлой попытки, нужно подождать еще {SET_LOVE_TD - td.days}")
+        await message.answer(f"Еще не прошел месяц с твоей прошлой попытки, нужно подождать еще {SET_LOVE_TD - td.days} дней")
 
 
 @dp.message(StateFilter(SetLoveForm.waiting_for_username))
