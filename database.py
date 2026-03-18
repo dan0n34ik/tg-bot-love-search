@@ -8,7 +8,7 @@ class DataBase:
         self.filename = filename
         self.init_db()
     
-    def execute(self, sql: str, parameters: sqlite3._Parameters = ()) -> List[Any]:
+    def execute(self, sql: str, parameters = ()) -> List[Any]:
         con = sqlite3.connect(self.filename)
         cur = con.cursor()
         res = cur.execute(sql, parameters).fetchall()
