@@ -71,6 +71,11 @@ class DataBase:
                 else:
                     result[love_username] = False
         return result
+    
+    def get_loving(self, username: str) -> List[str]:
+        users = self.execute("""SELECT username FROM users
+                                WHERE love_usernames LIKE '%?%'""", (username,))
+        return list(map(lambda x: x[0], users))
 
     def get_user_id_by_username(self, username: str) -> int | None:
         users = self.execute("""SELECT id FROM users

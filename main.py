@@ -112,6 +112,10 @@ async def process_set_love_confirm(message: types.Message, state: FSMContext):
         else:
             await message.answer(f"Поздравляю! Твои чувства к @{love_username} взаимны")
             await send_message(love_username, f"Поздравляю! Твои чувства к @{username} оказались взаимны")
+    
+    for loving_username in db.get_loving(username):
+        if loving_username not in love_usernames.split(";"):
+            await send_message(loving_username, f"К сожалению, твои чувства к @{username} не взаимны")
 
 
 @dp.message(Command("del_love"))
