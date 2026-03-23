@@ -1,23 +1,27 @@
 import asyncio
 import logging
 import sys
-from aiogram import Bot, Dispatcher, types
+from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import CommandStart, Command, StateFilter
 from aiogram.enums import ParseMode
 from aiogram.client.default import DefaultBotProperties
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 from database import DataBase
 from config import BOT_TOKEN
 from forms import *
 from checkers import *
 from settings import *
+import keyboards
 
 # Настраиваем логирование
 logging.basicConfig(level=logging.INFO, stream=sys.stdout)
 
 storage = MemoryStorage()
 dp = Dispatcher()
+
+prev_msg = None
 
 # Инициализируем базу данных
 db = DataBase("db.sqlite")
@@ -60,11 +64,13 @@ async def cmd_help(message: types.Message):
 async def cmd_set_love(message: types.Message, state: FSMContext):
     """Обработчик команды /set_love\n
        Начинает цепочку действий"""
+    
+    global prev_msg
 
     td = db.get_last_set_love(message.from_user.id)
     if td is None or td.days >= SET_LOVE_TD:
         await state.set_state(SetLoveForm().waiting_for_username)
-        await message.answer("Отлично! Напиши имя пользователя, который тебе нравится (например, @username)")
+        prev_msg = await message.answer("Отлично! Напиши имя пользователя, который тебе нравится (например, @username)", reply_markup=keyboards.keyboard_cancel)
     else:
         await message.answer(f"Еще не прошел месяц с твоей прошлой попытки, нужно подождать еще {SET_LOVE_TD - td.days} дней")
 
@@ -73,44 +79,51 @@ async def cmd_set_love(message: types.Message, state: FSMContext):
 async def process_set_love_usernames(message: types.Message, state: FSMContext):
     """Обработчик username в цепочке set_love"""
 
+    global prev_msg
+
     username = message.text
     err_message = await check_set_love_username(username, state)
     if err_message is not None:
-        await message.answer(err_message)
+        await bot.delete_message(message.chat.id, prev_msg.message_id)
+        prev_msg = await message.answer(err_message, reply_markup=keyboards.keyboard_cancel)
+        await message.delete()
         return
 
     await state.update_data(love_usernames=username[1:])
 
     await state.set_state(SetLoveForm.waiting_for_confirm)
-    await message.answer("Ты уверен, что хочешь зафиксировать свой выбор? Помни, что изменить его можно будет только через месяц")
+    await bot.delete_message(message.chat.id, prev_msg.message_id)
+    prev_msg = await message.answer("Ты уверен, что хочешь зафиксировать свой выбор? Помни, что изменить его можно будет только через месяц", reply_markup=keyboards.keyboard_confirm)
 
 
-@dp.message(StateFilter(SetLoveForm.waiting_for_confirm))
-async def process_set_love_confirm(message: types.Message, state: FSMContext):
-    """Обработка подтверждения в цепочке set_love"""
+@dp.callback_query(F.data == "btn_cancel")
+async def process_callback_cancel(callback: types.CallbackQuery, state: FSMContext):
+    await state.clear()
+    await callback.message.answer("Заполнение отменено")
+    await callback.message.delete()
+    await callback.answer()
 
-    text = message.text
-    err_message = await check_confirmation(text, state)
-    if err_message is not None:
-        await message.answer(err_message)
-        return
 
-    user_id = message.from_user.id
-    username = message.from_user.username
+@dp.callback_query(F.data == "btn_yes", StateFilter(SetLoveForm.waiting_for_confirm))
+async def process_callback_set_love_yes(callback: types.CallbackQuery, state: FSMContext):
+    user_id = callback.from_user.id
+    username = callback.from_user.username
     data = await state.get_data()
     love_usernames = data["love_usernames"]
     db.set_love(user_id, love_usernames)
 
     await state.clear()
-    await message.answer("Твой выбор сохранен")
+    await callback.answer()
+    await callback.message.answer("Твой выбор сохранен")
+    await callback.message.delete()
 
     for love_username, love_state in db.check_love(user_id).items():
         if love_state is None:
-            await message.answer(f"Пользователь @{love_username} еще не пользуется ботом или не выбрал нравящегося человека. Посоветуй ему бота и сможешь узнать о взаимности своих чувств")
+            await callback.message.answer(f"Пользователь @{love_username} еще не пользуется ботом или не выбрал нравящегося человека. Посоветуй ему бота и сможешь узнать о взаимности своих чувств")
         elif love_state == False:
-            await message.answer(f"К сожалению, твои чувства к @{love_username} не взаимны")
+            await callback.message.answer(f"К сожалению, твои чувства к @{love_username} не взаимны")
         else:
-            await message.answer(f"Поздравляю! Твои чувства к @{love_username} взаимны")
+            await callback.message.answer(f"Поздравляю! Твои чувства к @{love_username} взаимны")
             await send_message(love_username, f"Поздравляю! Твои чувства к @{username} оказались взаимны")
     
     for loving_username in db.get_loving(username):
@@ -118,36 +131,52 @@ async def process_set_love_confirm(message: types.Message, state: FSMContext):
             await send_message(loving_username, f"К сожалению, твои чувства к @{username} не взаимны")
 
 
+@dp.message(StateFilter(SetLoveForm.waiting_for_confirm))
+async def process_set_love_confirm(message: types.Message, state: FSMContext):
+    """Обработка подтверждения в цепочке set_love"""
+
+    global prev_msg
+
+    await bot.delete_message(message.chat.id, prev_msg.message_id)
+    prev_msg = await message.answer("Ты уверен, что хочешь зафиксировать свой выбор? Помни, что изменить его можно будет только через месяц", reply_markup=keyboards.keyboard_confirm)
+    await message.delete()
+
+
 @dp.message(Command("del_love"))
 async def cmd_del_love(message: types.Message, state: FSMContext):
     """Обработчик команды /del_love\n
        Начинает цепочку действий"""
+
+    global prev_msg
 
     td = db.get_last_set_love(message.from_user.id)
     if td is None:
         await message.answer("Ты еще не говорил, кто тебе нравится")
     elif td.days >= DEL_LOVE_TD:
         await state.set_state(DelLoveForm().waiting_for_confirm)
-        await message.answer("Ты уверен, что хочешь удалить данные о твоих чувтсвах? Помни, что измениить свой выбор можно будет только спустя месяц с прошлого раза")
+        prev_msg = await message.answer("Ты уверен, что хочешь удалить данные о твоих чувтсвах? Помни, что измениить свой выбор можно будет только спустя месяц с прошлого раза", reply_markup=keyboards.keyboard_confirm)
     else:
         await message.answer(f"Еще не прошло 2 недели с твоей прошлой попытки, нужно подождать еще {DEL_LOVE_TD - td.days} дней")
 
+
+@dp.callback_query(F.data == "btn_yes", StateFilter(DelLoveForm.waiting_for_confirm))
+async def process_callback_del_love_yes(callback: types.CallbackQuery, state: FSMContext):
+    user_id = callback.from_user.id
+    db.del_love(user_id)
+    await state.clear()
+    await callback.answer()
+    await callback.message.answer("Данные о твоих чувствах удалены")
+    await callback.message.delete()
 
 @dp.message(StateFilter(DelLoveForm.waiting_for_confirm))
 async def process_del_love_confirm(message: types.Message, state: FSMContext):
     """Обработка подтверждения в цепочке del_love"""
 
-    text = message.text
-    err_message = await check_confirmation(text, state)
-    if err_message is not None:
-        await message.answer(err_message)
-        return
+    global prev_msg
 
-    user_id = message.from_user.id
-    db.del_love(user_id)
-
-    await state.clear()
-    await message.answer("Данные о твоих чувствах удалены")
+    await bot.delete_message(message.chat.id, prev_msg.message_id)
+    prev_msg = await message.answer("Ты уверен, что хочешь удалить данные о твоих чувтсвах? Помни, что измениить свой выбор можно будет только спустя месяц с прошлого раза", reply_markup=keyboards.keyboard_confirm)
+    await message.delete()
 
 
 async def send_message(username: str, text: str):

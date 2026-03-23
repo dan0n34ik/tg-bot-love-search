@@ -7,9 +7,6 @@ async def check_set_love_username(username: str, state: FSMContext) -> str | Non
        Иначе возвращает строку-сообщение для пользователя"""
 
     username = username.strip()
-    if username.lower() in ("отмена", "cancel"):
-        await state.clear()
-        return "Заполнение отменено"
     if not username.startswith("@"):
         return "Имя пользователя должно начинаться с @. Напиши имя пользователя заново"
     username = username[1:]
