@@ -44,7 +44,23 @@ async def cmd_start(message: types.Message):
         "Напиши /set_love, чтобы зафиксировать нравящегося тебе человека\n"
         "<b>ВНИМАНИЕ!!!</b> Менять этого человека можно только раз в месяц"
     )
-    await message.answer(start_text)
+    start_text2 = (
+        "🤫 Тссс... Этот бот знает <b>ответ</b> на твой <b>главный вопрос</b>.\n\n"
+
+        "Хочешь узнать, <b>нравишься ли</b> ты кому-то? 💘\n"
+        "Всё просто:\n\n"
+
+        "1. Укажи @username того, либо же той, кто занимает твои мысли.\n"
+        "2. Если его/её сердце уже отмечено здесь — ты получишь уведомление о взаимности.\n\n"
+
+        "👉 Никто не узнает о твоем выборе, если ответа не последует.\n\n"
+
+        "/set_love — Выбрать того самого человека\n\n"
+
+        "💡 <b>Важно:</b> Сердцу не прикажешь, но передумать можно только раз в 30 дней. Пиши с умом!"
+
+    )
+    await message.answer(start_text2)
 
 
 @dp.message(Command("help"))
@@ -70,9 +86,9 @@ async def cmd_set_love(message: types.Message, state: FSMContext):
     td = db.get_last_set_love(message.from_user.id)
     if td is None or td.days >= SET_LOVE_TD:
         await state.set_state(SetLoveForm().waiting_for_username)
-        prev_msg = await message.answer("Отлично! Напиши имя пользователя, который тебе нравится (например, @username)", reply_markup=keyboards.keyboard_cancel)
+        prev_msg = await message.answer("💫 <b>Отлично!</b> Теперь введи <b>@username</b> человека, ради которого ты здесь.", reply_markup=keyboards.keyboard_cancel)
     else:
-        await message.answer(f"Еще не прошел месяц с твоей прошлой попытки, нужно подождать еще {SET_LOVE_TD - td.days} дней")
+        await message.answer(f"⏳ <b>Не так быстро!</b> Ты уже менял(а) объект симпатии меньше месяца назад.\nОсталось подождать <b>{SET_LOVE_TD - td.days} дней</b>, и бот снова примет твой выбор.")
 
 
 @dp.message(StateFilter(SetLoveForm.waiting_for_username))
@@ -93,7 +109,7 @@ async def process_set_love_usernames(message: types.Message, state: FSMContext):
 
     await state.set_state(SetLoveForm.waiting_for_confirm)
     await bot.delete_message(message.chat.id, prev_msg.message_id)
-    prev_msg = await message.answer("Ты уверен, что хочешь зафиксировать свой выбор? Помни, что изменить его можно будет только через месяц", reply_markup=keyboards.keyboard_confirm)
+    prev_msg = await message.answer("🤔 <b>Ты уверен(а)?</b>\n\nЗафиксировать выбор? Помни: изменить решение можно будет только через <b>30 дней.</b>", reply_markup=keyboards.keyboard_confirm)
 
 
 @dp.callback_query(F.data == "btn_cancel")
@@ -114,21 +130,21 @@ async def process_callback_set_love_yes(callback: types.CallbackQuery, state: FS
 
     await state.clear()
     await callback.answer()
-    await callback.message.answer("Твой выбор сохранен")
+    await callback.message.answer("🫶 Готово!\n\nТвой выбор принят. Удачи 💕")
     await callback.message.delete()
 
     for love_username, love_state in db.check_love(user_id).items():
         if love_state is None:
-            await callback.message.answer(f"Пользователь @{love_username} еще не пользуется ботом или не выбрал нравящегося человека. Посоветуй ему бота и сможешь узнать о взаимности своих чувств")
+            await callback.message.answer(f"😕 Пока ничего...\n\n@{love_username} еще не зарегистрировался в боте или не выбрал человека.\n\n👉 Намекни ему о нас — и возможно, вскоре вы узнаете о взаимности ✨")
         elif love_state == False:
-            await callback.message.answer(f"К сожалению, твои чувства к @{love_username} не взаимны")
+            await callback.message.answer(f"🎭 Увы...\n\nСимпатия оказалась неразделенной. @{love_username} отметил(а) не тебя в своем сердце.\n\n📦 Тайна осталась с тобой. Не грусти ✨")
         else:
-            await callback.message.answer(f"Поздравляю! Твои чувства к @{love_username} взаимны")
-            await send_message(love_username, f"Поздравляю! Твои чувства к @{username} оказались взаимны")
+            await callback.message.answer(f"💘 Это судьба!\n\nТвои чувства к @{love_username} нашли отклик. Вы нравитесь друг другу 🌸\n\n👀 Может, пора написать?")
+            await send_message(love_username, f"💘 Это судьба!\n\nТвои чувства к @{love_username} нашли отклик. Вы нравитесь друг другу 🌸\n\n👀 Может, пора написать?")
     
     for loving_username in db.get_loving(username):
         if loving_username not in love_usernames.split(";"):
-            await send_message(loving_username, f"К сожалению, твои чувства к @{username} не взаимны")
+            await send_message(loving_username, f"🎭 Увы...\n\nСимпатия оказалась неразделенной. @{love_username} отметил(а) не тебя в своем сердце.\n\n📦 Тайна осталась с тобой. Не грусти ✨")
 
 
 @dp.message(StateFilter(SetLoveForm.waiting_for_confirm))
