@@ -33,6 +33,8 @@ db = DataBase("db.sqlite")
 async def cmd_start(message: types.Message):
     """Обработчик команды /start"""
 
+    global prev_msg
+
     user_id = message.from_user.id
     username = message.from_user.username
     db.add_user(user_id, username)
@@ -60,7 +62,7 @@ async def cmd_start(message: types.Message):
         "💡 <b>Важно:</b> Сердцу не прикажешь, но передумать можно только раз в 30 дней. Пиши с умом!"
 
     )
-    await message.answer(start_text2)
+    prev_msg = await message.answer(start_text2)
 
 
 @dp.message(Command("help"))
@@ -140,11 +142,11 @@ async def process_callback_set_love_yes(callback: types.CallbackQuery, state: FS
             await callback.message.answer(f"🎭 Увы...\n\nСимпатия оказалась неразделенной. @{love_username} отметил(а) не тебя в своем сердце.\n\n📦 Тайна осталась с тобой. Не грусти ✨")
         else:
             await callback.message.answer(f"💘 Это судьба!\n\nТвои чувства к @{love_username} нашли отклик. Вы нравитесь друг другу 🌸\n\n👀 Может, пора написать?")
-            await send_message(love_username, f"💘 Это судьба!\n\nТвои чувства к @{love_username} нашли отклик. Вы нравитесь друг другу 🌸\n\n👀 Может, пора написать?")
+            await send_message(love_username, f"💘 Это судьба!\n\nТвои чувства к @{username} нашли отклик. Вы нравитесь друг другу 🌸\n\n👀 Может, пора написать?")
     
     for loving_username in db.get_loving(username):
         if loving_username not in love_usernames.split(";"):
-            await send_message(loving_username, f"🎭 Увы...\n\nСимпатия оказалась неразделенной. @{love_username} отметил(а) не тебя в своем сердце.\n\n📦 Тайна осталась с тобой. Не грусти ✨")
+            await send_message(loving_username, f"🎭 Увы...\n\nСимпатия оказалась неразделенной. @{username} отметил(а) не тебя в своем сердце.\n\n📦 Тайна осталась с тобой. Не грусти ✨")
 
 
 @dp.message(StateFilter(SetLoveForm.waiting_for_confirm))
@@ -154,7 +156,7 @@ async def process_set_love_confirm(message: types.Message, state: FSMContext):
     global prev_msg
 
     await bot.delete_message(message.chat.id, prev_msg.message_id)
-    prev_msg = await message.answer("Ты уверен, что хочешь зафиксировать свой выбор? Помни, что изменить его можно будет только через месяц", reply_markup=keyboards.keyboard_confirm)
+    prev_msg = await message.answer(prev_msg.text, reply_markup=keyboards.keyboard_confirm)
     await message.delete()
 
 
@@ -191,7 +193,7 @@ async def process_del_love_confirm(message: types.Message, state: FSMContext):
     global prev_msg
 
     await bot.delete_message(message.chat.id, prev_msg.message_id)
-    prev_msg = await message.answer("Ты уверен, что хочешь удалить данные о твоих чувтсвах? Помни, что измениить свой выбор можно будет только спустя месяц с прошлого раза", reply_markup=keyboards.keyboard_confirm)
+    prev_msg = await message.answer(prev_msg.text, reply_markup=keyboards.keyboard_confirm)
     await message.delete()
 
 
@@ -207,9 +209,14 @@ async def send_message(username: str, text: str):
 async def handle_other_messages(message: types.Message):
     """Обработчик для любых других текстовых сообщений."""
 
-    # Простой пример обработки
-    if "привет" in message.text.lower():
-        await message.answer("И тебе привет! 😊")
+    global prev_msg
+
+    try:
+        await bot.delete_message(message.chat.id, prev_msg.message_id)
+    except:
+        pass
+    await cmd_start(message)
+    await message.delete()
 
 
 # ----- Основная функция запуска -----
