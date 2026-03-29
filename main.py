@@ -7,9 +7,9 @@ from aiogram.enums import ParseMode
 from aiogram.client.default import DefaultBotProperties
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
+from aiogram.types import FSInputFile
 from database import DataBase
-from config import BOT_TOKEN
+from config import *
 from forms import *
 from checkers import *
 from settings import *
@@ -24,7 +24,7 @@ dp = Dispatcher()
 prev_msg = None
 
 # Инициализируем базу данных
-db = DataBase("db.sqlite")
+db = DataBase(DB_PATH)
 
 # ----- Хэндлеры (обработчики команд) -----
 
@@ -41,12 +41,6 @@ async def cmd_start(message: types.Message):
 
     name = message.from_user.first_name
     start_text = (
-        f"Привет, <b>{name}</b>!\n"
-        "Этот бот сможет дать тебе ответ на вечный вопрос: \"Любит или не любит\"\n"
-        "Напиши /set_love, чтобы зафиксировать нравящегося тебе человека\n"
-        "<b>ВНИМАНИЕ!!!</b> Менять этого человека можно только раз в месяц"
-    )
-    start_text2 = (
         "🤫 Тссс... Этот бот знает <b>ответ</b> на твой <b>главный вопрос</b>.\n\n"
 
         "Хочешь узнать, <b>нравишься ли</b> ты кому-то? 💘\n"
@@ -62,7 +56,7 @@ async def cmd_start(message: types.Message):
         "💡 <b>Важно:</b> Сердцу не прикажешь, но передумать можно только раз в 30 дней. Пиши с умом!"
 
     )
-    prev_msg = await message.answer(start_text2)
+    prev_msg = await message.answer(start_text)
 
 
 @dp.message(Command("help"))
@@ -195,6 +189,24 @@ async def process_del_love_confirm(message: types.Message, state: FSMContext):
     await bot.delete_message(message.chat.id, prev_msg.message_id)
     prev_msg = await message.answer(prev_msg.text, reply_markup=keyboards.keyboard_confirm)
     await message.delete()
+
+
+@dp.message(Command("get_db"))
+async def cmd_get_db(message: types.Message):
+    """Обработчик админ команды /get_db"""
+
+    if message.from_user.username not in ADMIN_NICKNAMES:
+        await message.answer("У тебя недостачно прав для использования этой команды. Как ты вообще о ней узнал?")
+        return
+    await send_document(message.chat.id, DB_PATH)
+
+
+async def send_document(chat_id: str, path: str):
+    try:
+        document = FSInputFile(path) 
+        await bot.send_document(chat_id, document)
+    except Exception as err:
+        logging.error(f"Failed to send to {chat_id}: {err}")
 
 
 async def send_message(username: str, text: str):
