@@ -37,7 +37,8 @@ async def cmd_start(message: types.Message):
 
     user_id = message.from_user.id
     username = message.from_user.username
-    db.add_user(user_id, username)
+    if not db.check_user(user_id):
+        db.add_user(user_id, username)
 
     name = message.from_user.first_name
     start_text = (
@@ -63,12 +64,24 @@ async def cmd_start(message: types.Message):
 async def cmd_help(message: types.Message):
     """Обработчик команды /help"""
 
+    db.set_last_cmd(message.from_user.id)
+
     help_text = (
         "Доступные команды:\n"
         "/start - начать работу\n"
         "/help - эта справка\n"
-        "/set_love - зафиксировать нравящегося человека"
+        "/set_love - зафиксировать нравящегося человека\n"
+        "/del_love - удалить данные о чувствах\n"
     )
+    if message.from_user.username in ADMIN_USERNAMES:
+        help_text += (
+            "Админ комманды:\n"
+            "/get_db - получить текущую базу данных с сервера\n"
+            "/send_msg - отправить сообщение для всех пользователей\n"
+            "/get_stats_day - получить статистику за последний день\n"
+            "/get_stats_week - получить статистику за последнюю неделю\n"
+            "/get_stats_month - получить статистику за последний месяц\n"
+        )
     await message.answer(help_text)
 
 
@@ -78,6 +91,8 @@ async def cmd_set_love(message: types.Message, state: FSMContext):
        Начинает цепочку действий"""
     
     global prev_msg
+
+    db.set_last_cmd(message.from_user.id)
 
     td = db.get_last_set_love(message.from_user.id)
     if td is None or td.days >= SET_LOVE_TD:
@@ -161,6 +176,8 @@ async def cmd_del_love(message: types.Message, state: FSMContext):
 
     global prev_msg
 
+    db.set_last_cmd(message.from_user.id)
+
     td = db.get_last_set_love(message.from_user.id)
     if td is None:
         await message.answer("Ты еще не говорил, кто тебе нравится")
@@ -195,7 +212,7 @@ async def process_del_love_confirm(message: types.Message, state: FSMContext):
 async def cmd_get_db(message: types.Message):
     """Админ команда для получения базы данных"""
 
-    if message.from_user.username not in ADMIN_NICKNAMES:
+    if message.from_user.username not in ADMIN_USERNAMES:
         await message.answer(ADMIN_CMD_TEXT)
         return
     await send_document(message.chat.id, DB_PATH)
@@ -207,7 +224,7 @@ async def cmd_send_msg(message: types.Message, state: FSMContext):
 
     global prev_msg
 
-    if message.from_user.username not in ADMIN_NICKNAMES:
+    if message.from_user.username not in ADMIN_USERNAMES:
         await message.answer(ADMIN_CMD_TEXT)
         return
     
@@ -233,7 +250,7 @@ async def process_callback_send_msg_yes(callback: types.CallbackQuery, state: FS
     await callback.answer()
     await callback.message.answer("Сообщение отправлено")
     await callback.message.delete()
-    for user_id in db.get_all_users():
+    for user_id in db.get_all_users_id():
         await send_message_by_user_id(user_id, text)
 
 
@@ -243,11 +260,48 @@ async def process_send_msg_confirm(message: types.Message, state: FSMContext):
 
     global prev_msg
 
-    print(123)
-
     await bot.delete_message(message.chat.id, prev_msg.message_id)
     prev_msg = await message.answer(prev_msg.text, reply_markup=keyboards.keyboard_confirm)
     await message.delete()
+
+
+@dp.message(Command("get_stats_day"))
+async def cmd_get_stats(message: types.Message):
+    """Админ команда для получения статистики за последний день"""
+
+    if message.from_user.username not in ADMIN_USERNAMES:
+        await message.answer(ADMIN_CMD_TEXT)
+        return
+
+    stats = db.get_stats(1)
+    text = "\n".join(f"{key} - {val}" for key, val in stats.items())
+    await message.answer(text)
+
+
+@dp.message(Command("get_stats_week"))
+async def cmd_get_stats(message: types.Message):
+    """Админ команда для получения статистики за последнюю неделю"""
+
+    if message.from_user.username not in ADMIN_USERNAMES:
+        await message.answer(ADMIN_CMD_TEXT)
+        return
+
+    stats = db.get_stats(7)
+    text = "\n".join(f"{key} - {val}" for key, val in stats.items())
+    await message.answer(text)
+
+
+@dp.message(Command("get_stats_month"))
+async def cmd_get_stats(message: types.Message):
+    """Админ команда для получения статистики за последний месяц"""
+
+    if message.from_user.username not in ADMIN_USERNAMES:
+        await message.answer(ADMIN_CMD_TEXT)
+        return
+
+    stats = db.get_stats(30)
+    text = "\n".join(f"{key} - {val}" for key, val in stats.items())
+    await message.answer(text)
 
 
 async def send_document(chat_id: str, path: str):

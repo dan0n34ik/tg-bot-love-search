@@ -8,7 +8,7 @@ class DataBase:
         self.filename = filename
         self.init_db()
     
-    def execute(self, sql: str, parameters = ()) -> List[Any]:
+    def execute(self, sql: str, parameters = tuple()) -> List[Any]:
         con = sqlite3.connect(self.filename)
         cur = con.cursor()
         res = cur.execute(sql, parameters).fetchall()
@@ -21,12 +21,24 @@ class DataBase:
                             id INTEGER PRIMARY KEY,
                             username TEXT UNIQUE NOT NULL,
                             love_usernames TEXT,
-                            last_set_love DATETIME
+                            last_set_love DATETIME,
+                            registered DATETIME,
+                            last_cmd DATETIME,
+                            last_back_love DATETIME
                        )""")
+    
+    def check_user(self, user_id: int) -> bool:
+        return bool(self.execute("""SELECT * FROM users WHERE id = ?""", (user_id,)))
+
+    def set_last_cmd(self, user_id: int) -> bool:
+        self.execute("""UPDATE users
+                        SET last_cmd = CURRENT_TIMESTAMP
+                        WHERE id = ?""", (user_id,))
+
 
     def add_user(self, user_id: int, username: str) -> None:
-        self.execute("""INSERT OR REPLACE INTO users (id, username)
-                        VALUES (?, ?)""", (user_id, username))
+        self.execute("""INSERT OR REPLACE INTO users (id, username, registered, last_cmd)
+                        VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""", (user_id, username))
     
     def set_love(self, user_id: int, love_usernames: str) -> None:
         self.execute("""UPDATE users
@@ -49,6 +61,11 @@ class DataBase:
         last_set_love = dt.datetime.fromisoformat(last_set_love)
         return (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - last_set_love)
     
+    def set_last_back_love(self, user_id: int) -> None:
+        self.execute("""UPDATE users
+                        SET last_back_love = CURRENT_TIMESTAMP
+                        WHERE id = ?""", (user_id,))
+    
     def check_love(self, user_id: int) -> Dict[str, bool | None]:
         """Возвращает словарь, в котором ключи - love_usernames, значения - есть ли ответная любовь
            None - пользователя нет в базе данных или его поле love_usernames пустое, False - нет ответной любви, True - есть"""
@@ -68,6 +85,8 @@ class DataBase:
                     result[love_username] = None
                 elif username in love_user[0][2].split(";"):
                     result[love_username] = True
+                    self.set_last_back_love(user_id)
+                    self.set_last_back_love(love_user[0][0])
                 else:
                     result[love_username] = False
         return result
@@ -93,9 +112,23 @@ class DataBase:
         else:
             return users[0][0]
     
-    def get_all_users(self) -> List[int]:
+    def get_all_users_id(self) -> List[int]:
         users = list(map(lambda row: row[0], self.execute("""SELECT id FROM users""")))
         return users
+    
+    def get_stats(self, days: int) -> Dict[str, int]:
+        res = {"new_users": 0, "active_users": 0, "set_love_cnt": 0, "back_love_cnt": 0}
+        for user in self.execute("""SELECT * FROM users"""):
+            last_set_love, registered, last_cmd, last_back_love = map(lambda x: None if x is None else dt.datetime.fromisoformat(x), user[3:7])
+            if registered is not None and (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - registered).days <= days:
+                res["new_users"] += 1
+            if last_cmd is not None and (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - last_cmd).days <= days:
+                res["active_users"] += 1
+            if last_set_love is not None and (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - last_set_love).days <= days:
+                res["set_love_cnt"] += 1
+            if last_back_love is not None and (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - last_back_love).days <= days:
+                res["back_love_cnt"] += 1
+        return res
 
 
 if __name__ == "__main__":
