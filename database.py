@@ -92,6 +92,10 @@ class DataBase:
             return
         else:
             return users[0][0]
+    
+    def get_all_users(self) -> List[int]:
+        users = list(map(lambda row: row[0], self.execute("""SELECT id FROM users""")))
+        return users
 
 
 if __name__ == "__main__":

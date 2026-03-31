@@ -21,12 +21,3 @@ async def check_set_love_username(username: str, state: FSMContext) -> str | Non
             break
     if flag:
         return "Имя пользователя может состоять только из букв латинского алфавита, цифр и нижнего подчеркивания. Напиши имя пользователя заново"
-
-
-async def check_confirmation(text: str, state: FSMContext) -> str | None:
-    text = text.strip()
-    if text.lower() in ("нет", "отмена"):
-        await state.clear()
-        return "Заполнение отменено"
-    if text.lower() != "да":
-        return "Пожалуйста, введи только да или нет"

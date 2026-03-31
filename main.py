@@ -136,11 +136,11 @@ async def process_callback_set_love_yes(callback: types.CallbackQuery, state: FS
             await callback.message.answer(f"🎭 Увы...\n\nСимпатия оказалась неразделенной. @{love_username} отметил(а) не тебя в своем сердце.\n\n📦 Тайна осталась с тобой. Не грусти ✨")
         else:
             await callback.message.answer(f"💘 Это судьба!\n\nТвои чувства к @{love_username} нашли отклик. Вы нравитесь друг другу 🌸\n\n👀 Может, пора написать?")
-            await send_message(love_username, f"💘 Это судьба!\n\nТвои чувства к @{username} нашли отклик. Вы нравитесь друг другу 🌸\n\n👀 Может, пора написать?")
+            await send_message_by_username(love_username, f"💘 Это судьба!\n\nТвои чувства к @{username} нашли отклик. Вы нравитесь друг другу 🌸\n\n👀 Может, пора написать?")
     
     for loving_username in db.get_loving(username):
         if loving_username not in love_usernames.split(";"):
-            await send_message(loving_username, f"🎭 Увы...\n\nСимпатия оказалась неразделенной. @{username} отметил(а) не тебя в своем сердце.\n\n📦 Тайна осталась с тобой. Не грусти ✨")
+            await send_message_by_username(loving_username, f"🎭 Увы...\n\nСимпатия оказалась неразделенной. @{username} отметил(а) не тебя в своем сердце.\n\n📦 Тайна осталась с тобой. Не грусти ✨")
 
 
 @dp.message(StateFilter(SetLoveForm.waiting_for_confirm))
@@ -193,12 +193,61 @@ async def process_del_love_confirm(message: types.Message, state: FSMContext):
 
 @dp.message(Command("get_db"))
 async def cmd_get_db(message: types.Message):
-    """Обработчик админ команды /get_db"""
+    """Админ команда для получения базы данных"""
 
     if message.from_user.username not in ADMIN_NICKNAMES:
-        await message.answer("У тебя недостачно прав для использования этой команды. Как ты вообще о ней узнал?")
+        await message.answer(ADMIN_CMD_TEXT)
         return
     await send_document(message.chat.id, DB_PATH)
+
+
+@dp.message(Command("send_msg"))
+async def cmd_send_msg(message: types.Message, state: FSMContext):
+    """Админ команда для отправки глобального сообщения"""
+
+    global prev_msg
+
+    if message.from_user.username not in ADMIN_NICKNAMES:
+        await message.answer(ADMIN_CMD_TEXT)
+        return
+    
+    await state.set_state(SendMsgForm.waiting_for_msg)
+    prev_msg = await message.answer("Введите свое сообщение", reply_markup=keyboards.keyboard_cancel)
+
+
+@dp.message(StateFilter(SendMsgForm.waiting_for_msg))
+async def process_send_msg_text(message: types.Message, state: FSMContext):
+    global prev_msg
+
+    await state.update_data(text=message.text)
+    await state.set_state(SendMsgForm.waiting_for_confirm)
+    await bot.delete_message(message.chat.id, prev_msg.message_id)
+    prev_msg = await message.answer("Ты уверен, что хочешь отправить это сообщение всем?", reply_markup=keyboards.keyboard_confirm)
+
+
+@dp.callback_query(F.data == "btn_yes", StateFilter(SendMsgForm.waiting_for_confirm))
+async def process_callback_send_msg_yes(callback: types.CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    text = data["text"]
+    await state.clear()
+    await callback.answer()
+    await callback.message.answer("Сообщение отправлено")
+    await callback.message.delete()
+    for user_id in db.get_all_users():
+        await send_message_by_user_id(user_id, text)
+
+
+@dp.message(StateFilter(SendMsgForm.waiting_for_confirm))
+async def process_send_msg_confirm(message: types.Message, state: FSMContext):
+    """Обработка подтверждения в цепочке send_msg"""
+
+    global prev_msg
+
+    print(123)
+
+    await bot.delete_message(message.chat.id, prev_msg.message_id)
+    prev_msg = await message.answer(prev_msg.text, reply_markup=keyboards.keyboard_confirm)
+    await message.delete()
 
 
 async def send_document(chat_id: str, path: str):
@@ -209,7 +258,14 @@ async def send_document(chat_id: str, path: str):
         logging.error(f"Failed to send to {chat_id}: {err}")
 
 
-async def send_message(username: str, text: str):
+async def send_message_by_user_id(user_id: int, text: str):
+    try:
+        await bot.send_message(user_id, text)
+    except Exception as err:
+        logging.error(f"Failed to send to {user_id}: {err}")
+
+
+async def send_message_by_username(username: str, text: str):
     user_id = db.get_user_id_by_username(username)
     try:
         await bot.send_message(user_id, text)
