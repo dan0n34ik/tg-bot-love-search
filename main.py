@@ -64,7 +64,7 @@ async def cmd_start(message: types.Message):
 async def cmd_help(message: types.Message):
     """Обработчик команды /help"""
 
-    db.set_last_cmd(message.from_user.id)
+    db.set_last_cmd(message.from_user.id, message.from_user.username)
 
     help_text = (
         "Доступные команды:\n"
@@ -72,6 +72,7 @@ async def cmd_help(message: types.Message):
         "/help - эта справка\n"
         "/set_love - зафиксировать нравящегося человека\n"
         "/del_love - удалить данные о чувствах\n"
+        "/suggest - написать обращение к разработчикам\n"
     )
     if message.from_user.username in ADMIN_USERNAMES:
         help_text += (
@@ -92,7 +93,7 @@ async def cmd_set_love(message: types.Message, state: FSMContext):
     
     global prev_msg
 
-    db.set_last_cmd(message.from_user.id)
+    db.set_last_cmd(message.from_user.id, message.from_user.username)
 
     td = db.get_last_set_love(message.from_user.id)
     if td is None or td.days >= SET_LOVE_TD:
@@ -176,7 +177,7 @@ async def cmd_del_love(message: types.Message, state: FSMContext):
 
     global prev_msg
 
-    db.set_last_cmd(message.from_user.id)
+    db.set_last_cmd(message.from_user.id, message.from_user.username)
 
     td = db.get_last_set_love(message.from_user.id)
     if td is None:
@@ -206,6 +207,26 @@ async def process_del_love_confirm(message: types.Message, state: FSMContext):
     await bot.delete_message(message.chat.id, prev_msg.message_id)
     prev_msg = await message.answer(prev_msg.text, reply_markup=keyboards.keyboard_confirm)
     await message.delete()
+
+
+@dp.message(Command("suggest"))
+async def cmd_suggest(message: types.Message, state: FSMContext):
+    """Обработчик команды /suggest"""
+
+    global prev_msg
+
+    db.set_last_cmd(message.from_user.id, message.from_user.username)
+
+    await state.set_state(SuggestForm.waiting_for_text)
+    prev_msg = await message.answer("Напиши текст своего обращения", reply_markup=keyboards.keyboard_cancel)
+
+
+@dp.message(StateFilter(SuggestForm.waiting_for_text))
+async def process_suggest_text(message: types.Message, state: FSMContext):
+    await bot.delete_message(message.chat.id, prev_msg.message_id)
+    await state.clear()
+    db.add_suggestion(message.text, message.from_user.id)
+    await message.answer("Твое обращение записано")
 
 
 @dp.message(Command("get_db"))

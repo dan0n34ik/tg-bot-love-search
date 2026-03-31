@@ -26,14 +26,24 @@ class DataBase:
                             last_cmd DATETIME,
                             last_back_love DATETIME
                        )""")
+        self.execute("""CREATE TABLE IF NOT EXISTS suggestions (
+                            id INTEGER PRIMARY KEY,
+                            txt TEXT NOT NULL,
+                            user_id INT NOT NULL,
+                            dt DATETIME,
+                            FOREIGN KEY (user_id) REFERENCES users(id)
+                       )""")
     
     def check_user(self, user_id: int) -> bool:
         return bool(self.execute("""SELECT * FROM users WHERE id = ?""", (user_id,)))
 
-    def set_last_cmd(self, user_id: int) -> bool:
-        self.execute("""UPDATE users
-                        SET last_cmd = CURRENT_TIMESTAMP
-                        WHERE id = ?""", (user_id,))
+    def set_last_cmd(self, user_id: int, username: str) -> bool:
+        if self.check_user(user_id):
+            self.execute("""UPDATE users
+                            SET last_cmd = CURRENT_TIMESTAMP
+                            WHERE id = ?""", (user_id,))
+        else:
+            self.add_user(user_id, username)
 
 
     def add_user(self, user_id: int, username: str) -> None:
@@ -129,6 +139,10 @@ class DataBase:
             if last_back_love is not None and (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - last_back_love).days <= days:
                 res["back_love_cnt"] += 1
         return res
+    
+    def add_suggestion(self, text: str, user_id: int) -> None:
+        self.execute("""INSERT INTO suggestions (txt, user_id, dt)
+                        VALUES (?, ?, CURRENT_TIMESTAMP)""", (text, user_id,))
 
 
 if __name__ == "__main__":
