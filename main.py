@@ -121,7 +121,8 @@ async def process_set_love_usernames(message: types.Message, state: FSMContext):
 
     await state.set_state(SetLoveForm.waiting_for_confirm)
     await bot.delete_message(message.chat.id, prev_msg.message_id)
-    prev_msg = await message.answer("🤔 <b>Ты уверен(а)?</b>\n\nЗафиксировать выбор? Помни: изменить решение можно будет только через <b>30 дней.</b>", reply_markup=keyboards.keyboard_confirm)
+    prev_msg = await message.answer(f"🤔 <b>Ты уверен(а)?</b>\n\nЗафиксировать выбор {username}? Помни: изменить решение можно будет только через <b>30 дней.</b>", reply_markup=keyboards.keyboard_confirm)
+    await message.delete()
 
 
 @dp.callback_query(F.data == "btn_cancel")
@@ -260,7 +261,8 @@ async def process_send_msg_text(message: types.Message, state: FSMContext):
     await state.update_data(text=message.text)
     await state.set_state(SendMsgForm.waiting_for_confirm)
     await bot.delete_message(message.chat.id, prev_msg.message_id)
-    prev_msg = await message.answer("Ты уверен, что хочешь отправить это сообщение всем?", reply_markup=keyboards.keyboard_confirm)
+    prev_msg = await message.answer("Ты уверен, что хочешь отправить это сообщение всем:\n" + message.text, reply_markup=keyboards.keyboard_confirm)
+    await message.delete()
 
 
 @dp.callback_query(F.data == "btn_yes", StateFilter(SendMsgForm.waiting_for_confirm))
@@ -287,7 +289,7 @@ async def process_send_msg_confirm(message: types.Message, state: FSMContext):
 
 
 @dp.message(Command("get_stats_day"))
-async def cmd_get_stats(message: types.Message):
+async def cmd_get_stats_day(message: types.Message):
     """Админ команда для получения статистики за последний день"""
 
     if message.from_user.username not in ADMIN_USERNAMES:
@@ -300,7 +302,7 @@ async def cmd_get_stats(message: types.Message):
 
 
 @dp.message(Command("get_stats_week"))
-async def cmd_get_stats(message: types.Message):
+async def cmd_get_stats_week(message: types.Message):
     """Админ команда для получения статистики за последнюю неделю"""
 
     if message.from_user.username not in ADMIN_USERNAMES:
@@ -313,7 +315,7 @@ async def cmd_get_stats(message: types.Message):
 
 
 @dp.message(Command("get_stats_month"))
-async def cmd_get_stats(message: types.Message):
+async def cmd_get_stats_month(message: types.Message):
     """Админ команда для получения статистики за последний месяц"""
 
     if message.from_user.username not in ADMIN_USERNAMES:
