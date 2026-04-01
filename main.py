@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import sys
+import datetime as dt
 from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import CommandStart, Command, StateFilter
 from aiogram.enums import ParseMode
@@ -54,7 +55,7 @@ async def cmd_start(message: types.Message):
 
         "/set_love — Выбрать того самого человека\n\n"
 
-        "💡 <b>Важно:</b> Сердцу не прикажешь, но передумать можно только раз в 30 дней. Пиши с умом!"
+        f"💡 <b>Важно:</b> Сердцу не прикажешь, но передумать можно только раз в {SET_LOVE_TD} дней. Пиши с умом!"
 
     )
     prev_msg = await message.answer(start_text)
@@ -121,7 +122,7 @@ async def process_set_love_usernames(message: types.Message, state: FSMContext):
 
     await state.set_state(SetLoveForm.waiting_for_confirm)
     await bot.delete_message(message.chat.id, prev_msg.message_id)
-    prev_msg = await message.answer(f"🤔 <b>Ты уверен(а)?</b>\n\nЗафиксировать выбор {username}? Помни: изменить решение можно будет только через <b>30 дней.</b>", reply_markup=keyboards.keyboard_confirm)
+    prev_msg = await message.answer(f"🤔 <b>Ты уверен(а)?</b>\n\nЗафиксировать выбор {username}? Помни: изменить решение можно будет только через <b>{SET_LOVE_TD} дней.</b>", reply_markup=keyboards.keyboard_confirm)
     await message.delete()
 
 
@@ -364,9 +365,25 @@ async def handle_other_messages(message: types.Message):
     await message.delete()
 
 
+async def send_all_messages():
+    for user_id in db.get_all_users_id():
+        td = db.get_last_set_love(user_id)
+        if td is not None and td.days >= SET_LOVE_TD and not db.get_was_messaged(user_id):
+            await send_message_by_user_id(user_id, f"Прошло {SET_LOVE_TD} дней с моменто твоего последнего выбора, поэтому, если хочешь, можешь его изменить")
+            db.set_was_messaged(user_id, True)
+
+
+async def scheduler():
+    """Планировщик, запускающий задачу раз в день"""
+    while True:
+        await send_all_messages()
+        await asyncio.sleep(60 * 60 * 24)
+
+
 # ----- Основная функция запуска -----
 async def main():
     # Запускаем опрос серверов Telegram (polling)
+    asyncio.create_task(scheduler())
     await dp.start_polling(bot)
 
 

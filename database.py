@@ -24,7 +24,9 @@ class DataBase:
                             last_set_love DATETIME,
                             registered DATETIME,
                             last_cmd DATETIME,
-                            last_back_love DATETIME
+                            last_back_love DATETIME,
+                            has_vip BOOLEAN DEFAULT FALSE,
+                            was_messaged BOOLEAN DEFAULT FALSE
                        )""")
         self.execute("""CREATE TABLE IF NOT EXISTS suggestions (
                             id INTEGER PRIMARY KEY,
@@ -52,7 +54,7 @@ class DataBase:
     
     def set_love(self, user_id: int, love_usernames: str) -> None:
         self.execute("""UPDATE users
-                        SET love_usernames = ?, last_set_love = CURRENT_TIMESTAMP
+                        SET love_usernames = ?, last_set_love = CURRENT_TIMESTAMP, was_messaged = FALSE
                         WHERE id = ?""", (love_usernames, user_id))
     
     def del_love(self, user_id: int) -> None:
@@ -108,7 +110,7 @@ class DataBase:
 
     def get_user_id_by_username(self, username: str) -> int | None:
         users = self.execute("""SELECT id FROM users
-                               WHERE username = ?""", (username,))
+                                WHERE username = ?""", (username,))
         if not users:
             return
         else:
@@ -116,7 +118,7 @@ class DataBase:
     
     def get_username_by_user_id(self, user_id: int) -> str | None:
         users = self.execute("""SELECT username FROM users
-                               WHERE id = ?""", (user_id,))
+                                WHERE id = ?""", (user_id,))
         if not users:
             return
         else:
@@ -143,6 +145,19 @@ class DataBase:
     def add_suggestion(self, text: str, user_id: int) -> None:
         self.execute("""INSERT INTO suggestions (txt, user_id, dt)
                         VALUES (?, ?, CURRENT_TIMESTAMP)""", (text, user_id,))
+    
+    def set_was_messaged(self, user_id: int, value: bool) -> None:
+        self.execute("""UPDATE users
+                        SET was_messaged = ?
+                        WHERE id = ?""", (value, user_id,))
+    
+    def get_was_messaged(self, user_id: int) -> bool | None:
+        users = self.execute("""SELECT was_messaged FROM users
+                                WHERE id = ?""", (user_id,))
+        if not users:
+            return
+        else:
+            return users[0][0]
 
 
 if __name__ == "__main__":
