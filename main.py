@@ -41,7 +41,7 @@ async def cmd_start(message: types.Message):
     if not db.check_user(user_id):
         db.add_user(user_id, username)
 
-    name = message.from_user.first_name
+    ref_link = db.get_ref_link(user_id)
     start_text = (
         "🤫 Тссс... Этот бот знает <b>ответ</b> на твой <b>главный вопрос</b>.\n\n"
 
@@ -55,9 +55,26 @@ async def cmd_start(message: types.Message):
 
         "/set_love — Выбрать того самого человека\n\n"
 
-        f"💡 <b>Важно:</b> Сердцу не прикажешь, но передумать можно только раз в {SET_LOVE_TD} дней. Пиши с умом!"
+        f"💡 <b>Важно:</b> Сердцу не прикажешь, но передумать можно только раз в {SET_LOVE_TD} дней. Пиши с умом!\n\n"
 
+        "Если вдруг захочешь пригласить кого-то, вот твоя пригласительная ссылка:\n"
+        f"{ref_link}\n\n"
     )
+
+    args = message.text.split()
+    ref_code = args[1] if len(args) > 1 else None
+    if ref_code is not None:
+        ref_id = db.check_ref_code(ref_code)
+        if ref_id is None:
+            start_text += "Ты попробовал зайти по недействительной пригласительной ссылке"
+        elif user_id == ref_id:
+            start_text += "Ты попробовал зайти по своей же пригласительной ссылке"
+        elif db.check_was_invited(user_id):
+            start_text += "Ты уже использовал чью-то пригласительную ссылку"
+        else:
+            db.add_invited(user_id, ref_id)
+            start_text += "Ты успешно зашел по пригласительной ссылке"
+
     prev_msg = await message.answer(start_text)
 
 
@@ -71,6 +88,7 @@ async def cmd_help(message: types.Message):
         "Доступные команды:\n"
         "/start - начать работу\n"
         "/help - эта справка\n"
+        "/link - узнать твою пригласительную ссылку и статистику по приглашениям\n"
         "/set_love - зафиксировать нравящегося человека\n"
         "/del_love - удалить данные о чувствах\n"
         "/suggest - написать обращение к разработчикам\n"
@@ -85,6 +103,20 @@ async def cmd_help(message: types.Message):
             "/get_stats_month - получить статистику за последний месяц\n"
         )
     await message.answer(help_text)
+
+
+@dp.message(Command("link"))
+async def cmd_link(message: types.Message):
+    user_id = message.from_user.id
+    ref_link = db.get_ref_link(user_id)
+    cnt_ref = db.get_ref_cnt(user_id)
+    link_text = (
+        "Вот твоя пригласительная ссылка:\n"
+        f"{ref_link}\n\n"
+
+        f"По твоей ссылке зашло {cnt_ref} новых пользователей"
+    )
+    await message.answer(link_text)
 
 
 @dp.message(Command("set_love"))
@@ -149,7 +181,7 @@ async def process_callback_set_love_yes(callback: types.CallbackQuery, state: FS
 
     for love_username, love_state in db.check_love(user_id).items():
         if love_state is None:
-            await callback.message.answer(f"😕 Пока ничего...\n\n@{love_username} еще не зарегистрировался в боте или не выбрал человека.\n\n👉 Намекни ему о нас — и возможно, вскоре вы узнаете о взаимности ✨")
+            await callback.message.answer(f"😕 Пока ничего...\n\n@{love_username} еще не зарегистрировался в боте или не выбрал человека.\n\n👉 Намекни ему о нас — и возможно, вскоре вы узнаете о взаимности ✨\n Вот твоя пригласительная ссылка на этот случай: {db.get_ref_link(user_id)}")
         elif love_state == False:
             await callback.message.answer(f"🎭 Увы...\n\nСимпатия оказалась неразделенной. @{love_username} отметил(а) не тебя в своем сердце.\n\n📦 Тайна осталась с тобой. Не грусти ✨")
         else:

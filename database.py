@@ -1,6 +1,9 @@
 import sqlite3
+import string
+import random
 import datetime as dt
 from typing import List, Any, Dict
+from settings import REF_CODE_LEN
 
 
 class DataBase:
@@ -26,7 +29,10 @@ class DataBase:
                             last_cmd DATETIME,
                             last_back_love DATETIME,
                             has_vip BOOLEAN DEFAULT FALSE,
-                            was_messaged BOOLEAN DEFAULT FALSE
+                            was_messaged BOOLEAN DEFAULT FALSE,
+                            ref_code TEXT,
+                            ref_cnt INTEGER DEFAULT 0,
+                            was_invited BOOLEAN DEFAULT FALSE
                        )""")
         self.execute("""CREATE TABLE IF NOT EXISTS suggestions (
                             id INTEGER PRIMARY KEY,
@@ -46,11 +52,52 @@ class DataBase:
                             WHERE id = ?""", (user_id,))
         else:
             self.add_user(user_id, username)
+    
+    def generate_ref_code(self) -> str:
+        return "".join(random.choice(string.ascii_lowercase + string.ascii_uppercase + string.digits) for _ in range(REF_CODE_LEN))
 
+    def check_ref_code(self, ref_code: str) -> int | None:
+        users = self.execute("""SELECT id FROM users
+                                WHERE ref_code = ?""", (ref_code,))
+        if not users:
+            return
+        return users[0][0]
+
+    def check_was_invited(self, user_id: int) -> bool | None:
+        users = self.execute("""SELECT was_invited FROM users
+                                WHERE id = ?""", (user_id,))
+        if not users:
+            return
+        return users[0][0]
+    
+    def add_invited(self, user_id: int, ref_id: int) -> None:
+        self.execute("""UPDATE users
+                        SET was_invited = TRUE
+                        WHERE id = ?""", (user_id,))
+        self.execute("""UPDATE users
+                        SET ref_cnt = ref_cnt + 1
+                        WHERE id = ?""", (ref_id,))
+
+    def get_ref_link(self, user_id: int) -> str | None:
+        users = self.execute("""SELECT ref_code FROM users
+                                WHERE id = ?""", (user_id,))
+        if not users:
+            return None
+        return f"https://t.me/BackLoveSearchBot?start={users[0][0]}"
+    
+    def get_ref_cnt(self, user_id: int) -> int | None:
+        users = self.execute("""SELECT ref_cnt FROM users
+                                WHERE id = ?""", (user_id,))
+        if not users:
+            return None
+        return users[0][0]
 
     def add_user(self, user_id: int, username: str) -> None:
-        self.execute("""INSERT OR REPLACE INTO users (id, username, registered, last_cmd)
-                        VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""", (user_id, username))
+        ref_code = self.generate_ref_code()
+        while self.check_ref_code(ref_code):
+            ref_code = self.generate_ref_code()
+        self.execute("""INSERT OR REPLACE INTO users (id, username, registered, last_cmd, ref_code)
+                        VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?)""", (user_id, username, ref_code))
     
     def set_love(self, user_id: int, love_usernames: str) -> None:
         self.execute("""UPDATE users
