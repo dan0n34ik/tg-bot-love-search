@@ -57,6 +57,8 @@ async def cmd_start(message: types.Message):
 
         f"💡 <b>Важно:</b> Сердцу не прикажешь, но передумать можно только раз в {SET_LOVE_TD} дней. Пиши с умом!\n\n"
 
+        "📖 /help — подсказки и ответы на вопросы\n\n"
+
         "Если вдруг захочешь пригласить кого-то, вот твоя пригласительная ссылка:\n"
         f"{ref_link}\n\n"
     )
@@ -133,7 +135,7 @@ async def cmd_set_love(message: types.Message, state: FSMContext):
         await state.set_state(SetLoveForm().waiting_for_username)
         prev_msg = await message.answer("💫 <b>Отлично!</b> Теперь введи <b>@username</b> человека, ради которого ты здесь.", reply_markup=keyboards.keyboard_cancel)
     else:
-        await message.answer(f"⏳ <b>Не так быстро!</b> Ты уже менял(а) объект симпатии меньше месяца назад.\nОсталось подождать <b>{SET_LOVE_TD - td.days} дней</b>, и бот снова примет твой выбор.")
+        await message.answer(f"⏳ <b>Не так быстро!</b> Ты уже менял(а) свою симпатию меньше месяца назад.\nОсталось подождать <b>{SET_LOVE_TD - td.days} дней</b>, и бот снова примет твой выбор.")
 
 
 @dp.message(StateFilter(SetLoveForm.waiting_for_username))
@@ -154,7 +156,7 @@ async def process_set_love_usernames(message: types.Message, state: FSMContext):
 
     await state.set_state(SetLoveForm.waiting_for_confirm)
     await bot.delete_message(message.chat.id, prev_msg.message_id)
-    prev_msg = await message.answer(f"🤔 <b>Ты уверен(а)?</b>\n\nЗафиксировать выбор {username}? Помни: изменить решение можно будет только через <b>{SET_LOVE_TD} дней.</b>", reply_markup=keyboards.keyboard_confirm)
+    prev_msg = await message.answer(f"🤔 <b>Ты уверен(а)?</b>\n\nЗафиксировать выбор {username}? Помни: изменить решение можно будет только через <b>{SET_LOVE_TD} дней.</b>\n\n💡 В крайнем случае ты сможешь удалить свой выбор с помощью /del_love (но и после этого следующий раз зафиксировать нового человека можно только через месяц)", reply_markup=keyboards.keyboard_confirm)
     await message.delete()
 
 
@@ -215,12 +217,10 @@ async def cmd_del_love(message: types.Message, state: FSMContext):
 
     td = db.get_last_set_love(message.from_user.id)
     if td is None:
-        await message.answer("Ты еще не говорил, кто тебе нравится")
-    elif td.days >= DEL_LOVE_TD:
-        await state.set_state(DelLoveForm().waiting_for_confirm)
-        prev_msg = await message.answer("Ты уверен, что хочешь удалить данные о твоих чувтсвах? Помни, что измениить свой выбор можно будет только спустя месяц с прошлого раза", reply_markup=keyboards.keyboard_confirm)
+        await message.answer("🌸 Я пока ничего не знаю о твоей симпатии.\n\nНажми /set_love и расскажи о ней")
     else:
-        await message.answer(f"Еще не прошло 2 недели с твоей прошлой попытки, нужно подождать еще {DEL_LOVE_TD - td.days} дней")
+        await state.set_state(DelLoveForm().waiting_for_confirm)
+        prev_msg = await message.answer("⚠️ Важный момент\n\nПосле удаления следующий раз ты сможешь выбрать человека только через месяц с прошлого выбора.", reply_markup=keyboards.keyboard_confirm)
 
 
 @dp.callback_query(F.data == "btn_yes", StateFilter(DelLoveForm.waiting_for_confirm))
@@ -229,7 +229,7 @@ async def process_callback_del_love_yes(callback: types.CallbackQuery, state: FS
     db.del_love(user_id)
     await state.clear()
     await callback.answer()
-    await callback.message.answer("Данные о твоих чувствах удалены")
+    await callback.message.answer("🌿 <b>Готово!</b>.\n\nТвои чувства больше не хранятся в боте. Иногда это правильное решение 💫\n\nВернуться с новым выбором можно будет через 30 дней")
     await callback.message.delete()
 
 @dp.message(StateFilter(DelLoveForm.waiting_for_confirm))
@@ -294,7 +294,7 @@ async def process_send_msg_text(message: types.Message, state: FSMContext):
     await state.update_data(text=message.text)
     await state.set_state(SendMsgForm.waiting_for_confirm)
     await bot.delete_message(message.chat.id, prev_msg.message_id)
-    prev_msg = await message.answer("Ты уверен, что хочешь отправить это сообщение всем:\n" + message.text, reply_markup=keyboards.keyboard_confirm)
+    prev_msg = await message.answer("Бро, ты уверен, что хочешь отправить это сообщение всем:\n" + message.text, reply_markup=keyboards.keyboard_confirm)
     await message.delete()
 
 
@@ -401,7 +401,7 @@ async def send_all_messages():
     for user_id in db.get_all_users_id():
         td = db.get_last_set_love(user_id)
         if td is not None and td.days >= SET_LOVE_TD and not db.get_was_messaged(user_id):
-            await send_message_by_user_id(user_id, f"Прошло {SET_LOVE_TD} дней с моменто твоего последнего выбора, поэтому, если хочешь, можешь его изменить")
+            await send_message_by_user_id(user_id, f"🕐 {SET_LOVE_TD} дней позади. \n\nТы можешь изменить свой выбор, если хочешь. Команда /set_love доступна 👇")
             db.set_was_messaged(user_id, True)
 
 

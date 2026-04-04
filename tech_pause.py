@@ -19,7 +19,7 @@ dp = Dispatcher()
 async def all_messages(message: types.Message):
     """Обработчик всех команд"""
 
-    await message.answer(f"Бот находится временно на техническом перерыве.\nЧтобы узнать подробности можешь перейти в наш канал: {CHANNEL_URL}")
+    await message.answer(f"🛠️ Бот на техническом перерыве. \n\nСовсем скоро вернёмся. А пока — все новости в нашем канале:{CHANNEL_URL}")
 
     
 
