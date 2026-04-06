@@ -59,7 +59,7 @@ async def cmd_start(message: types.Message):
 
         "📖 /help — подсказки и ответы на вопросы\n\n"
 
-        "Если вдруг захочешь пригласить кого-то, вот твоя пригласительная ссылка:\n"
+        "Если вдруг захочешь позвать сюда кого-то, вот твоя пригласительная ссылка (пока что это просто ссылка ☺️):\n"
         f"{ref_link}\n\n"
     )
 
@@ -178,7 +178,7 @@ async def process_callback_set_love_yes(callback: types.CallbackQuery, state: FS
 
     await state.clear()
     await callback.answer()
-    await callback.message.answer("🫶 Готово!\n\nТвой выбор принят. Удачи 💕")
+    await callback.message.answer(f"🫶 Готово!\n\nТвой выбор принят. Удачи 💕\n\nПока ждешь ответ заходи в наш канал и узнавай новости о боте: {CHANNEL_URL}")
     await callback.message.delete()
 
     for love_username, love_state in db.check_love(user_id).items():
