@@ -187,6 +187,7 @@ class DataBase:
                 res["set_love_cnt"] += 1
             if last_back_love is not None and (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - last_back_love).days <= days:
                 res["back_love_cnt"] += 1
+        res["back_love_cnt"] //= 2
         return res
     
     def add_suggestion(self, text: str, user_id: int) -> None:
