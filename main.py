@@ -175,16 +175,15 @@ async def process_callback_set_love_yes(callback: types.CallbackQuery, state: FS
 
     await state.clear()
     await callback.answer()
-    await callback.message.answer(f"🫶 Готово!\n\nТвой выбор принят. Удачи 💕\n\nПока ждешь ответ заходи в наш канал и узнавай новости о боте: {CHANNEL_URL}")
     await callback.message.delete()
 
     for love_username, love_state in db.check_love(user_id).items():
         if love_state is None:
-            await callback.message.answer(f"😕 Пока ничего...\n\n@{love_username} еще не зарегистрировался в боте или не выбрал человека.\n\n👉 Намекни ему о нас — и возможно, вскоре вы узнаете о взаимности ✨\n Вот твоя пригласительная ссылка на этот случай: {db.get_ref_link(user_id)}")
+            await callback.message.answer(f"😕 Пока ничего...\n\n@{love_username} еще не зарегистрировался в боте или не выбрал человека.\n\n👉 Намекни ему о нас — и возможно, вскоре вы узнаете о взаимности ✨\nВот твоя пригласительная ссылка (в будущем у нее будут реферальные бонусы): {db.get_ref_link(user_id)}\n\n💕 Заходи в наш канал и узнавай новости о боте: {CHANNEL_URL}")
         elif love_state == False:
-            await callback.message.answer(f"🎭 Увы...\n\nСимпатия оказалась неразделенной. @{love_username} отметил(а) не тебя в своем сердце.\n\n📦 Тайна осталась с тобой. Не грусти ✨")
+            await callback.message.answer(f"🎭 Увы...\n\nСимпатия оказалась неразделенной. В сердце @{love_username} не ты💔\n\n📦 Тайна осталась с тобой. Не грусти ✨\n\nЗаходи в наш канал и узнавай новости о боте: {CHANNEL_URL}")
         else:
-            await callback.message.answer(f"💘 Это судьба!\n\nТвои чувства к @{love_username} нашли отклик. Вы нравитесь друг другу 🌸\n\n👀 Может, пора написать?")
+            await callback.message.answer(f"💘 Это судьба!\n\nТвои чувства к @{love_username} нашли отклик. Вы нравитесь друг другу 🌸\n\n👀 Может, пора написать?\n\nЗаходи в наш канал и узнавай новости о боте: {CHANNEL_URL}")
             await send_message_by_username(love_username, f"💘 Это судьба!\n\nТвои чувства к @{username} нашли отклик. Вы нравитесь друг другу 🌸\n\n👀 Может, пора написать?")
     
     for loving_username in db.get_loving(username):
