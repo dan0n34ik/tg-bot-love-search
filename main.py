@@ -103,6 +103,7 @@ async def cmd_help(message: types.Message):
             "/get_stats_week - получить статистику за последнюю неделю\n"
             "/get_stats_month - получить статистику за последний месяц\n"
             "/reset_love - сбросить даные о чувствах для пользователя\n"
+            "/check_love - посмотреть, кто указал определенного пользователя\n"
         )
     await message.answer(help_text)
 
@@ -378,6 +379,30 @@ async def process_callback_reset_love_yes(callback: types.CallbackQuery, state: 
 async def process_reset_love_confirm(message: types.Message, state: FSMContext):
     await msg_logger.delete_last_message(bot, message.chat.id)
     await msg_logger.process_message(await message.answer(await msg_logger.get_last_message_text(message.chat.id), reply_markup=keyboards.keyboard_confirm))
+    await message.delete()
+
+
+@dp.message(Command("check_love"))
+async def cmd_check_love(message: types.Message, state: FSMContext):
+    """Админ команда для просмотра всех, кому нравится определенный пользователь"""
+
+    if message.from_user.username not in ADMIN_USERNAMES:
+        await message.answer(ADMIN_CMD_TEXT)
+        return
+    
+    await state.set_state(CheckLoveForm.waiting_for_username)
+    await msg_logger.process_message(await message.answer("Введи имя пользователя, для которого ты хочешь узнать данные о том, кто его выбрал", reply_markup=keyboards.keyboard_cancel))
+
+
+@dp.message(StateFilter(CheckLoveForm.waiting_for_username))
+async def process_check_love_username(message: types.Message, state: FSMContext):
+    await msg_logger.delete_last_message(bot, message.chat.id)
+    res = db.get_loving(message.text[1:])
+    if res:
+        await message.answer("\n".join(map(lambda us: "@" + us, res)))
+    else:
+        await message.answer("Этого пользователя пока что никто не указал")
+    await state.clear()
     await message.delete()
 
 

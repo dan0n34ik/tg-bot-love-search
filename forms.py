@@ -32,3 +32,9 @@ class ResetLoveForm(StatesGroup):
 
     waiting_for_username = State()
     waiting_for_confirm = State()
+
+
+class CheckLoveForm(StatesGroup):
+    """Группа состояний для формы check_love"""
+
+    waiting_for_username = State()
