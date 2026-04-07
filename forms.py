@@ -14,6 +14,12 @@ class DelLoveForm(StatesGroup):
     waiting_for_confirm = State()
 
 
+class SuggestForm(StatesGroup):
+    """Группа состояний для формы suggest"""
+
+    waiting_for_text = State()
+
+
 class SendMsgForm(StatesGroup):
     """Группа состояний для формы send_msg"""
 
@@ -21,7 +27,8 @@ class SendMsgForm(StatesGroup):
     waiting_for_confirm = State()
 
 
-class SuggestForm(StatesGroup):
-    """Группа состояний для формы suggest"""
+class ResetLoveForm(StatesGroup):
+    """Группа состояний для формы reset_love"""
 
-    waiting_for_text = State()
+    waiting_for_username = State()
+    waiting_for_confirm = State()

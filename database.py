@@ -206,6 +206,11 @@ class DataBase:
             return
         else:
             return users[0][0]
+    
+    def reset_love(self, username: str) -> None:
+        self.execute("""UPDATE users
+                        SET love_usernames = '', last_set_love = NULL
+                        WHERE username = ?""", (username,))
 
 
 if __name__ == "__main__":

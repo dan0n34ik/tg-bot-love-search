@@ -102,6 +102,7 @@ async def cmd_help(message: types.Message):
             "/get_stats_day - получить статистику за последний день\n"
             "/get_stats_week - получить статистику за последнюю неделю\n"
             "/get_stats_month - получить статистику за последний месяц\n"
+            "/reset_love - сбросить даные о чувствах для пользователя\n"
         )
     await message.answer(help_text)
 
@@ -269,7 +270,7 @@ async def cmd_send_msg(message: types.Message, state: FSMContext):
         return
     
     await state.set_state(SendMsgForm.waiting_for_msg)
-    await msg_logger.process_message(await message.answer("Введите свое сообщение", reply_markup=keyboards.keyboard_cancel))
+    await msg_logger.process_message(await message.answer("Введи свое сообщение", reply_markup=keyboards.keyboard_cancel))
 
 
 @dp.message(StateFilter(SendMsgForm.waiting_for_msg))
@@ -339,6 +340,45 @@ async def cmd_get_stats_month(message: types.Message):
     stats = db.get_stats(30)
     text = "\n".join(f"{key} - {val}" for key, val in stats.items())
     await message.answer(text)
+
+
+@dp.message(Command("reset_love"))
+async def cmd_reset_love(message: types.Message, state: FSMContext):
+    """Админ команда для сброса love_usernames и last_set_love"""
+
+    if message.from_user.username not in ADMIN_USERNAMES:
+        await message.answer(ADMIN_CMD_TEXT)
+        return
+    
+    await state.set_state(ResetLoveForm.waiting_for_username)
+    await msg_logger.process_message(await message.answer("Введи имя пользователя, для которого ты хочешь сбросить данные о чувтсвах", reply_markup=keyboards.keyboard_cancel))
+
+
+@dp.message(StateFilter(ResetLoveForm.waiting_for_username))
+async def process_reset_love_username(message: types.Message, state: FSMContext):
+    await state.update_data(username=message.text[1:])
+    await state.set_state(ResetLoveForm.waiting_for_confirm)
+    await msg_logger.delete_last_message(bot, message.chat.id)
+    await msg_logger.process_message(await message.answer("Бро, ты уверен, что хочешь сбросить данные для пользователя:\n" + message.text, reply_markup=keyboards.keyboard_confirm))
+    await message.delete()
+
+
+@dp.callback_query(F.data == "btn_yes", StateFilter(ResetLoveForm.waiting_for_confirm))
+async def process_callback_reset_love_yes(callback: types.CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    username = data["username"]
+    await state.clear()
+    await callback.answer()
+    await callback.message.answer("Данные о чувствах сброшены")
+    await callback.message.delete()
+    db.reset_love(username)
+
+
+@dp.message(StateFilter(ResetLoveForm.waiting_for_confirm))
+async def process_reset_love_confirm(message: types.Message, state: FSMContext):
+    await msg_logger.delete_last_message(bot, message.chat.id)
+    await msg_logger.process_message(await message.answer(await msg_logger.get_last_message_text(message.chat.id), reply_markup=keyboards.keyboard_confirm))
+    await message.delete()
 
 
 async def send_document(chat_id: str, path: str):
