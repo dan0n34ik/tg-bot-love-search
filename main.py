@@ -14,6 +14,7 @@ from config import *
 from forms import *
 from checkers import *
 from settings import *
+from last_message_logger import MessageLogger
 import keyboards
 
 # Настраиваем логирование
@@ -22,10 +23,10 @@ logging.basicConfig(level=logging.INFO, stream=sys.stdout)
 storage = MemoryStorage()
 dp = Dispatcher()
 
-prev_msg = None
-
 # Инициализируем базу данных
 db = DataBase(DB_PATH)
+
+msg_logger = MessageLogger()
 
 # ----- Хэндлеры (обработчики команд) -----
 
@@ -33,8 +34,6 @@ db = DataBase(DB_PATH)
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message):
     """Обработчик команды /start"""
-
-    global prev_msg
 
     user_id = message.from_user.id
     username = message.from_user.username
@@ -77,7 +76,7 @@ async def cmd_start(message: types.Message):
             db.add_invited(user_id, ref_id)
             start_text += "Ты успешно зашел по пригласительной ссылке"
 
-    prev_msg = await message.answer(start_text)
+    await msg_logger.process_message(await message.answer(start_text))
 
 
 @dp.message(Command("help"))
@@ -125,15 +124,13 @@ async def cmd_link(message: types.Message):
 async def cmd_set_love(message: types.Message, state: FSMContext):
     """Обработчик команды /set_love\n
        Начинает цепочку действий"""
-    
-    global prev_msg
 
     db.set_last_cmd(message.from_user.id, message.from_user.username)
 
     td = db.get_last_set_love(message.from_user.id)
     if td is None or td.days >= SET_LOVE_TD:
         await state.set_state(SetLoveForm().waiting_for_username)
-        prev_msg = await message.answer("💫 <b>Отлично!</b> Теперь введи <b>@username</b> человека, ради которого ты здесь.", reply_markup=keyboards.keyboard_cancel)
+        await msg_logger.process_message(await message.answer("💫 <b>Отлично!</b> Теперь введи <b>@username</b> человека, ради которого ты здесь.", reply_markup=keyboards.keyboard_cancel))
     else:
         await message.answer(f"⏳ <b>Не так быстро!</b> Ты уже менял(а) свою симпатию меньше месяца назад.\nОсталось подождать <b>{SET_LOVE_TD - td.days} дней</b>, и бот снова примет твой выбор.")
 
@@ -142,21 +139,19 @@ async def cmd_set_love(message: types.Message, state: FSMContext):
 async def process_set_love_usernames(message: types.Message, state: FSMContext):
     """Обработчик username в цепочке set_love"""
 
-    global prev_msg
-
     username = message.text
     err_message = await check_set_love_username(username, state)
     if err_message is not None:
-        await bot.delete_message(message.chat.id, prev_msg.message_id)
-        prev_msg = await message.answer(err_message, reply_markup=keyboards.keyboard_cancel)
+        await msg_logger.delete_last_message(bot, message.chat.id)
+        await msg_logger(await message.answer(err_message, reply_markup=keyboards.keyboard_cancel))
         await message.delete()
         return
 
     await state.update_data(love_usernames=username[1:])
 
     await state.set_state(SetLoveForm.waiting_for_confirm)
-    await bot.delete_message(message.chat.id, prev_msg.message_id)
-    prev_msg = await message.answer(f"🤔 <b>Ты уверен(а)?</b>\n\nЗафиксировать выбор {username}? Помни: изменить решение можно будет только через <b>{SET_LOVE_TD} дней.</b>\n\n💡 В крайнем случае ты сможешь удалить свой выбор с помощью /del_love (но и после этого следующий раз зафиксировать нового человека можно только через месяц)", reply_markup=keyboards.keyboard_confirm)
+    await msg_logger.delete_last_message(bot, message.chat.id)
+    await msg_logger.process_message(await message.answer(f"🤔 <b>Ты уверен(а)?</b>\n\nЗафиксировать выбор {username}? Помни: изменить решение можно будет только через <b>{SET_LOVE_TD} дней.</b>\n\n💡 В крайнем случае ты сможешь удалить свой выбор с помощью /del_love (но и после этого следующий раз зафиксировать нового человека можно только через месяц)", reply_markup=keyboards.keyboard_confirm))
     await message.delete()
 
 
@@ -199,10 +194,8 @@ async def process_callback_set_love_yes(callback: types.CallbackQuery, state: FS
 async def process_set_love_confirm(message: types.Message, state: FSMContext):
     """Обработка подтверждения в цепочке set_love"""
 
-    global prev_msg
-
-    await bot.delete_message(message.chat.id, prev_msg.message_id)
-    prev_msg = await message.answer(prev_msg.text, reply_markup=keyboards.keyboard_confirm)
+    await msg_logger.delete_last_message(bot, message.chat.id)
+    await msg_logger.process_message(await message.answer(await msg_logger.get_last_message_text(message.chat.id), reply_markup=keyboards.keyboard_confirm))
     await message.delete()
 
 
@@ -211,8 +204,6 @@ async def cmd_del_love(message: types.Message, state: FSMContext):
     """Обработчик команды /del_love\n
        Начинает цепочку действий"""
 
-    global prev_msg
-
     db.set_last_cmd(message.from_user.id, message.from_user.username)
 
     td = db.get_last_set_love(message.from_user.id)
@@ -220,7 +211,7 @@ async def cmd_del_love(message: types.Message, state: FSMContext):
         await message.answer("🌸 Я пока ничего не знаю о твоей симпатии.\n\nНажми /set_love и расскажи о ней")
     else:
         await state.set_state(DelLoveForm().waiting_for_confirm)
-        prev_msg = await message.answer("⚠️ Важный момент\n\nПосле удаления следующий раз ты сможешь выбрать человека только через месяц с прошлого выбора.", reply_markup=keyboards.keyboard_confirm)
+        await msg_logger.process_message(await message.answer("⚠️ Важный момент\n\nПосле удаления следующий раз ты сможешь выбрать человека только через месяц с прошлого выбора.", reply_markup=keyboards.keyboard_confirm))
 
 
 @dp.callback_query(F.data == "btn_yes", StateFilter(DelLoveForm.waiting_for_confirm))
@@ -236,10 +227,8 @@ async def process_callback_del_love_yes(callback: types.CallbackQuery, state: FS
 async def process_del_love_confirm(message: types.Message, state: FSMContext):
     """Обработка подтверждения в цепочке del_love"""
 
-    global prev_msg
-
-    await bot.delete_message(message.chat.id, prev_msg.message_id)
-    prev_msg = await message.answer(prev_msg.text, reply_markup=keyboards.keyboard_confirm)
+    await msg_logger.delete_last_message(bot, message.chat.id)
+    await msg_logger.process_message(await message.answer(await msg_logger.get_last_message_text(message.chat.id), reply_markup=keyboards.keyboard_confirm))
     await message.delete()
 
 
@@ -247,17 +236,15 @@ async def process_del_love_confirm(message: types.Message, state: FSMContext):
 async def cmd_suggest(message: types.Message, state: FSMContext):
     """Обработчик команды /suggest"""
 
-    global prev_msg
-
     db.set_last_cmd(message.from_user.id, message.from_user.username)
 
     await state.set_state(SuggestForm.waiting_for_text)
-    prev_msg = await message.answer("Напиши текст своего обращения", reply_markup=keyboards.keyboard_cancel)
+    await msg_logger.process_message(await message.answer("Напиши текст своего обращения", reply_markup=keyboards.keyboard_cancel))
 
 
 @dp.message(StateFilter(SuggestForm.waiting_for_text))
 async def process_suggest_text(message: types.Message, state: FSMContext):
-    await bot.delete_message(message.chat.id, prev_msg.message_id)
+    await msg_logger.delete_last_message(bot, message.chat.id)
     await state.clear()
     db.add_suggestion(message.text, message.from_user.id)
     await message.answer("Твое обращение записано")
@@ -277,24 +264,20 @@ async def cmd_get_db(message: types.Message):
 async def cmd_send_msg(message: types.Message, state: FSMContext):
     """Админ команда для отправки глобального сообщения"""
 
-    global prev_msg
-
     if message.from_user.username not in ADMIN_USERNAMES:
         await message.answer(ADMIN_CMD_TEXT)
         return
     
     await state.set_state(SendMsgForm.waiting_for_msg)
-    prev_msg = await message.answer("Введите свое сообщение", reply_markup=keyboards.keyboard_cancel)
+    await msg_logger.process_message(await message.answer("Введите свое сообщение", reply_markup=keyboards.keyboard_cancel))
 
 
 @dp.message(StateFilter(SendMsgForm.waiting_for_msg))
 async def process_send_msg_text(message: types.Message, state: FSMContext):
-    global prev_msg
-
     await state.update_data(text=message.text)
     await state.set_state(SendMsgForm.waiting_for_confirm)
-    await bot.delete_message(message.chat.id, prev_msg.message_id)
-    prev_msg = await message.answer("Бро, ты уверен, что хочешь отправить это сообщение всем:\n" + message.text, reply_markup=keyboards.keyboard_confirm)
+    await msg_logger.delete_last_message(bot, message.chat.id)
+    await msg_logger.process_message(await message.answer("Бро, ты уверен, что хочешь отправить это сообщение всем:\n" + message.text, reply_markup=keyboards.keyboard_confirm))
     await message.delete()
 
 
@@ -314,10 +297,8 @@ async def process_callback_send_msg_yes(callback: types.CallbackQuery, state: FS
 async def process_send_msg_confirm(message: types.Message, state: FSMContext):
     """Обработка подтверждения в цепочке send_msg"""
 
-    global prev_msg
-
-    await bot.delete_message(message.chat.id, prev_msg.message_id)
-    prev_msg = await message.answer(prev_msg.text, reply_markup=keyboards.keyboard_confirm)
+    await msg_logger.delete_last_message(bot, message.chat.id)
+    await msg_logger.process_message(await message.answer(await msg_logger.get_last_message_text(message.chat.id), reply_markup=keyboards.keyboard_confirm))
     await message.delete()
 
 
@@ -387,12 +368,7 @@ async def send_message_by_username(username: str, text: str):
 async def handle_other_messages(message: types.Message):
     """Обработчик для любых других текстовых сообщений."""
 
-    global prev_msg
-
-    try:
-        await bot.delete_message(message.chat.id, prev_msg.message_id)
-    except:
-        pass
+    await msg_logger.delete_last_message(bot, message.chat.id)
     await cmd_start(message)
     await message.delete()
 
