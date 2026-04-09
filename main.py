@@ -145,7 +145,7 @@ async def process_set_love_usernames(message: types.Message, state: FSMContext):
     err_message = await check_set_love_username(username, state)
     if err_message is not None:
         await msg_logger.delete_last_message(bot, message.chat.id)
-        await msg_logger(await message.answer(err_message, reply_markup=keyboards.keyboard_cancel))
+        await msg_logger.process_message(await message.answer(err_message, reply_markup=keyboards.keyboard_cancel))
         await message.delete()
         return
 
