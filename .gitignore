@@ -3,3 +3,5 @@ config.py
 __pycache__/
 .vscode/
 db.sqlite
+db.sqlite-shm
+sb.sqlite-wal
