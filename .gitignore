@@ -4,4 +4,4 @@ __pycache__/
 .vscode/
 db.sqlite
 db.sqlite-shm
-sb.sqlite-wal
+db.sqlite-wal
