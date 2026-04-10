@@ -4,6 +4,7 @@ import string
 import random
 import datetime as dt
 from typing import List, Any, Dict, Optional
+from settings import REF_CODE_LEN
 
 class DataBase:
     def __init__(self, filename: str):
