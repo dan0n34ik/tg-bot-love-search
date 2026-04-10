@@ -28,7 +28,14 @@ db = DataBase(DB_PATH)
 
 msg_logger = MessageLogger()
 
-# ----- Хэндлеры (обработчики команд) -----
+
+async def on_startup(dp):
+    await db.connect()
+    await db.init_db()
+
+
+async def on_shutdown(dp):
+    await db.close()
 
 
 @dp.message(CommandStart())
@@ -37,10 +44,10 @@ async def cmd_start(message: types.Message):
 
     user_id = message.from_user.id
     username = message.from_user.username
-    if not db.check_user(user_id):
-        db.add_user(user_id, username)
+    if not await db.check_user(user_id):
+        await db.add_user(user_id, username)
 
-    ref_link = db.get_ref_link(user_id)
+    ref_link = await db.get_ref_link(user_id)
     start_text = (
         "🤫 Тссс... Этот бот знает <b>ответ</b> на твой <b>главный вопрос</b>.\n\n"
 
@@ -65,15 +72,15 @@ async def cmd_start(message: types.Message):
     args = message.text.split()
     ref_code = args[1] if len(args) > 1 else None
     if ref_code is not None:
-        ref_id = db.check_ref_code(ref_code)
+        ref_id = await db.check_ref_code(ref_code)
         if ref_id is None:
             start_text += "Ты попробовал зайти по недействительной пригласительной ссылке"
         elif user_id == ref_id:
             start_text += "Ты попробовал зайти по своей же пригласительной ссылке"
-        elif db.check_was_invited(user_id):
+        elif await db.check_was_invited(user_id):
             start_text += "Ты уже использовал чью-то пригласительную ссылку"
         else:
-            db.add_invited(user_id, ref_id)
+            await db.add_invited(user_id, ref_id)
             start_text += "Ты успешно зашел по пригласительной ссылке"
 
     await msg_logger.process_message(await message.answer(start_text))
@@ -83,7 +90,7 @@ async def cmd_start(message: types.Message):
 async def cmd_help(message: types.Message):
     """Обработчик команды /help"""
 
-    db.set_last_cmd(message.from_user.id, message.from_user.username)
+    await db.set_last_cmd(message.from_user.id, message.from_user.username)
 
     help_text = (
         "Доступные команды:\n"
@@ -97,7 +104,7 @@ async def cmd_help(message: types.Message):
     if message.from_user.username in ADMIN_USERNAMES:
         help_text += (
             "Админ комманды:\n"
-            "/get_db - получить текущую базу данных с сервера\n"
+            "/get_await db - получить текущую базу данных с сервера\n"
             "/send_msg - отправить сообщение для всех пользователей\n"
             "/get_stats_day - получить статистику за последний день\n"
             "/get_stats_week - получить статистику за последнюю неделю\n"
@@ -111,8 +118,8 @@ async def cmd_help(message: types.Message):
 @dp.message(Command("link"))
 async def cmd_link(message: types.Message):
     user_id = message.from_user.id
-    ref_link = db.get_ref_link(user_id)
-    cnt_ref = db.get_ref_cnt(user_id)
+    ref_link = await db.get_ref_link(user_id)
+    cnt_ref = await db.get_ref_cnt(user_id)
     link_text = (
         "Вот твоя пригласительная ссылка:\n"
         f"{ref_link}\n\n"
@@ -127,9 +134,9 @@ async def cmd_set_love(message: types.Message, state: FSMContext):
     """Обработчик команды /set_love\n
        Начинает цепочку действий"""
 
-    db.set_last_cmd(message.from_user.id, message.from_user.username)
+    await db.set_last_cmd(message.from_user.id, message.from_user.username)
 
-    td = db.get_last_set_love(message.from_user.id)
+    td = await db.get_last_set_love(message.from_user.id)
     if td is None or td.days >= SET_LOVE_TD:
         await state.set_state(SetLoveForm().waiting_for_username)
         await msg_logger.process_message(await message.answer("💫 <b>Отлично!</b> Теперь введи <b>@username</b> человека, ради которого ты здесь.", reply_markup=keyboards.keyboard_cancel))
@@ -171,22 +178,23 @@ async def process_callback_set_love_yes(callback: types.CallbackQuery, state: FS
     username = callback.from_user.username
     data = await state.get_data()
     love_usernames = data["love_usernames"]
-    db.set_love(user_id, love_usernames)
+    await db.set_love(user_id, love_usernames)
 
     await state.clear()
     await callback.answer()
     await callback.message.delete()
 
-    for love_username, love_state in db.check_love(user_id).items():
+    for love_username, love_state in (await db.check_love(user_id)).items():
         if love_state is None:
-            await callback.message.answer(f"😕 Пока ничего...\n\n@{love_username} еще не зарегистрировался в боте или не выбрал человека.\n\n👉 Намекни ему о нас — и возможно, вскоре вы узнаете о взаимности ✨\nВот твоя пригласительная ссылка (в будущем у нее будут реферальные бонусы): {db.get_ref_link(user_id)}\n\n💕 Заходи в наш канал и узнавай новости о боте: {CHANNEL_URL}")
+            await callback.message.answer(f"😕 Пока ничего...\n\n@{love_username} еще не зарегистрировался в боте или не выбрал человека.\n\n👉 Намекни ему о нас — и возможно, вскоре вы узнаете о взаимности ✨\nВот твоя пригласительная ссылка (в будущем у нее будут реферальные бонусы): {await db.get_ref_link(user_id)}\n\n💕 Заходи в наш канал и узнавай новости о боте: {CHANNEL_URL}")
         elif love_state == False:
             await callback.message.answer(f"🎭 Увы...\n\nСимпатия оказалась неразделенной. В сердце @{love_username} не ты💔\n\n📦 Тайна осталась с тобой. Не грусти ✨\n\nЗаходи в наш канал и узнавай новости о боте: {CHANNEL_URL}")
         else:
             await callback.message.answer(f"💘 Это судьба!\n\nТвои чувства к @{love_username} нашли отклик. Вы нравитесь друг другу 🌸\n\n👀 Может, пора написать?\n\nЗаходи в наш канал и узнавай новости о боте: {CHANNEL_URL}")
             await send_message_by_username(love_username, f"💘 Это судьба!\n\nТвои чувства к @{username} нашли отклик. Вы нравитесь друг другу 🌸\n\n👀 Может, пора написать?")
-    
-    for loving_username in db.get_loving(username):
+
+    loving_users = await db.get_loving(username)
+    for loving_username in loving_users:
         if loving_username not in love_usernames.split(";"):
             await send_message_by_username(loving_username, f"🎭 Увы...\n\nСимпатия оказалась неразделенной. @{username} отметил(а) не тебя в своем сердце.\n\n📦 Тайна осталась с тобой. Не грусти ✨")
 
@@ -205,9 +213,9 @@ async def cmd_del_love(message: types.Message, state: FSMContext):
     """Обработчик команды /del_love\n
        Начинает цепочку действий"""
 
-    db.set_last_cmd(message.from_user.id, message.from_user.username)
+    await db.set_last_cmd(message.from_user.id, message.from_user.username)
 
-    td = db.get_last_set_love(message.from_user.id)
+    td = await db.get_last_set_love(message.from_user.id)
     if td is None:
         await message.answer("🌸 Я пока ничего не знаю о твоей симпатии.\n\nНажми /set_love и расскажи о ней")
     else:
@@ -218,7 +226,7 @@ async def cmd_del_love(message: types.Message, state: FSMContext):
 @dp.callback_query(F.data == "btn_yes", StateFilter(DelLoveForm.waiting_for_confirm))
 async def process_callback_del_love_yes(callback: types.CallbackQuery, state: FSMContext):
     user_id = callback.from_user.id
-    db.del_love(user_id)
+    await db.del_love(user_id)
     await state.clear()
     await callback.answer()
     await callback.message.answer("🌿 <b>Готово!</b>.\n\nТвои чувства больше не хранятся в боте. Иногда это правильное решение 💫\n\nВернуться с новым выбором можно будет через 30 дней")
@@ -237,7 +245,7 @@ async def process_del_love_confirm(message: types.Message, state: FSMContext):
 async def cmd_suggest(message: types.Message, state: FSMContext):
     """Обработчик команды /suggest"""
 
-    db.set_last_cmd(message.from_user.id, message.from_user.username)
+    await db.set_last_cmd(message.from_user.id, message.from_user.username)
 
     await state.set_state(SuggestForm.waiting_for_text)
     await msg_logger.process_message(await message.answer("Напиши текст своего обращения", reply_markup=keyboards.keyboard_cancel))
@@ -247,11 +255,11 @@ async def cmd_suggest(message: types.Message, state: FSMContext):
 async def process_suggest_text(message: types.Message, state: FSMContext):
     await msg_logger.delete_last_message(bot, message.chat.id)
     await state.clear()
-    db.add_suggestion(message.text, message.from_user.id)
+    await db.add_suggestion(message.text, message.from_user.id)
     await message.answer("Твое обращение записано")
 
 
-@dp.message(Command("get_db"))
+@dp.message(Command("get_await db"))
 async def cmd_get_db(message: types.Message):
     """Админ команда для получения базы данных"""
 
@@ -290,7 +298,8 @@ async def process_callback_send_msg_yes(callback: types.CallbackQuery, state: FS
     await callback.answer()
     await callback.message.answer("Сообщение отправлено")
     await callback.message.delete()
-    for user_id in db.get_all_users_id():
+    all_users = await db.get_all_users_id()
+    for user_id in all_users:
         await send_message_by_user_id(user_id, text)
 
 
@@ -311,7 +320,7 @@ async def cmd_get_stats_day(message: types.Message):
         await message.answer(ADMIN_CMD_TEXT)
         return
 
-    stats = db.get_stats(1)
+    stats = await db.get_stats(1)
     text = "\n".join(f"{key} - {val}" for key, val in stats.items())
     await message.answer(text)
 
@@ -324,7 +333,7 @@ async def cmd_get_stats_week(message: types.Message):
         await message.answer(ADMIN_CMD_TEXT)
         return
 
-    stats = db.get_stats(7)
+    stats = await db.get_stats(7)
     text = "\n".join(f"{key} - {val}" for key, val in stats.items())
     await message.answer(text)
 
@@ -337,7 +346,7 @@ async def cmd_get_stats_month(message: types.Message):
         await message.answer(ADMIN_CMD_TEXT)
         return
 
-    stats = db.get_stats(30)
+    stats = await db.get_stats(30)
     text = "\n".join(f"{key} - {val}" for key, val in stats.items())
     await message.answer(text)
 
@@ -371,7 +380,7 @@ async def process_callback_reset_love_yes(callback: types.CallbackQuery, state: 
     await callback.answer()
     await callback.message.answer("Данные о чувствах сброшены")
     await callback.message.delete()
-    db.reset_love(username)
+    await db.reset_love(username)
 
 
 @dp.message(StateFilter(ResetLoveForm.waiting_for_confirm))
@@ -396,7 +405,7 @@ async def cmd_check_love(message: types.Message, state: FSMContext):
 @dp.message(StateFilter(CheckLoveForm.waiting_for_username))
 async def process_check_love_username(message: types.Message, state: FSMContext):
     await msg_logger.delete_last_message(bot, message.chat.id)
-    res = db.get_loving(message.text[1:])
+    res = await db.get_loving(message.text[1:])
     if res:
         await message.answer("\n".join(map(lambda us: "@" + us, res)))
     else:
@@ -421,7 +430,7 @@ async def send_message_by_user_id(user_id: int, text: str):
 
 
 async def send_message_by_username(username: str, text: str):
-    user_id = db.get_user_id_by_username(username)
+    user_id = await db.get_user_id_by_username(username)
     try:
         await bot.send_message(user_id, text)
     except Exception as err:
@@ -438,11 +447,13 @@ async def handle_other_messages(message: types.Message):
 
 
 async def send_all_messages():
-    for user_id in db.get_all_users_id():
-        td = db.get_last_set_love(user_id)
-        if td is not None and td.days >= SET_LOVE_TD and not db.get_was_messaged(user_id):
+    all_users = await db.get_all_users_id()
+    for user_id in all_users:
+        td = await db.get_last_set_love(user_id)
+        was_messaged = await db.get_was_messaged(user_id)
+        if td is not None and td.days >= SET_LOVE_TD and not was_messaged:
             await send_message_by_user_id(user_id, f"🕐 {SET_LOVE_TD} дней позади. \n\nТы можешь изменить свой выбор, если хочешь. Команда /set_love доступна 👇")
-            db.set_was_messaged(user_id, True)
+            await db.set_was_messaged(user_id, True)
 
 
 async def scheduler():
@@ -455,6 +466,7 @@ async def scheduler():
 # ----- Основная функция запуска -----
 async def main():
     # Запускаем опрос серверов Telegram (polling)
+    await on_startup(None)
     asyncio.create_task(scheduler())
     await dp.start_polling(bot)
 
