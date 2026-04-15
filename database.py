@@ -18,11 +18,14 @@ class DataBase:
     
     async def close(self) -> None:
         if self.con:
+            await self.con.commit()
             await self.con.close()
     
     async def execute(self, sql: str, parameters = tuple()) -> List[Any]:
         async with self.con.execute(sql, parameters) as cur:
-            return await cur.fetchall()
+            await self.con.commit()
+            result = await cur.fetchall()
+            return result
 
     async def init_db(self) -> None:
         # ✅ ДОБАВЛЕН AWAIT

@@ -29,12 +29,12 @@ db = DataBase(DB_PATH)
 msg_logger = MessageLogger()
 
 
-async def on_startup(dp):
+async def on_startup():
     await db.connect()
     await db.init_db()
 
 
-async def on_shutdown(dp):
+async def on_shutdown():
     await db.close()
 
 
@@ -104,7 +104,7 @@ async def cmd_help(message: types.Message):
     if message.from_user.username in ADMIN_USERNAMES:
         help_text += (
             "Админ комманды:\n"
-            "/get_await db - получить текущую базу данных с сервера\n"
+            "/get_db - получить текущую базу данных с сервера\n"
             "/send_msg - отправить сообщение для всех пользователей\n"
             "/get_stats_day - получить статистику за последний день\n"
             "/get_stats_week - получить статистику за последнюю неделю\n"
@@ -259,13 +259,15 @@ async def process_suggest_text(message: types.Message, state: FSMContext):
     await message.answer("Твое обращение записано")
 
 
-@dp.message(Command("get_await db"))
+@dp.message(Command("get_db"))
 async def cmd_get_db(message: types.Message):
     """Админ команда для получения базы данных"""
 
     if message.from_user.username not in ADMIN_USERNAMES:
         await message.answer(ADMIN_CMD_TEXT)
         return
+    await db.close()
+    await db.connect()
     await send_document(message.chat.id, DB_PATH)
 
 
@@ -466,7 +468,8 @@ async def scheduler():
 # ----- Основная функция запуска -----
 async def main():
     # Запускаем опрос серверов Telegram (polling)
-    await on_startup(None)
+    await on_startup()
+    dp.shutdown.register(on_shutdown)
     asyncio.create_task(scheduler())
     await dp.start_polling(bot)
 
