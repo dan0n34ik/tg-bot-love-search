@@ -109,6 +109,7 @@ async def cmd_help(message: types.Message):
             "/get_stats_day - получить статистику за последний день\n"
             "/get_stats_week - получить статистику за последнюю неделю\n"
             "/get_stats_month - получить статистику за последний месяц\n"
+            "/get_stats_all - получить статистику за все время\n"
             "/reset_love - сбросить даные о чувствах для пользователя\n"
             "/check_love - посмотреть, кто указал определенного пользователя\n"
         )
@@ -349,6 +350,19 @@ async def cmd_get_stats_month(message: types.Message):
         return
 
     stats = await db.get_stats(30)
+    text = "\n".join(f"{key} - {val}" for key, val in stats.items())
+    await message.answer(text)
+
+
+@dp.message(Command("get_stats_all"))
+async def cmd_get_stats_all(message: types.Message):
+    """Админ команда для получения статистики за все время"""
+
+    if message.from_user.username not in ADMIN_USERNAMES:
+        await message.answer(ADMIN_CMD_TEXT)
+        return
+
+    stats = await db.get_stats(10000)
     text = "\n".join(f"{key} - {val}" for key, val in stats.items())
     await message.answer(text)
 
